@@ -30,6 +30,7 @@ for (const [id, way] of [['left', 'to the left'], ['right', 'to the right'], ['u
 }
 
 const ON = 0.55, OFF = 0.35;
+const WIDE_S = 0.3;         // no syllable keeps a mouth wide open this long
 const TALK_TAIL_S = 0.9;    // speech has gaps; stay careful through them
 const FACE_LOST_S = 0.4;
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
@@ -83,13 +84,15 @@ class Pad {
         this.peak = {}; this.recent = {}; this.missed = {};
         this.eased = {};         // movements that now need less than when the face was learned
         this.talkUntil = -Infinity; this.laughUntil = -Infinity;
+        this.wideFrom = null; this.wideUntil = -Infinity;
         this.seen = null;
         this.why = '';
     }
 
     /** Things the SDK says about the whole face rather than one point of it. */
     mood(t, { talking, happy }) {
-        if (talking) this.talkUntil = t + TALK_TAIL_S;
+        // An opening mouth looks like speech to the SDK. One that stays wide open is not speech.
+        if (talking && !(t < this.wideUntil)) this.talkUntil = t + TALK_TAIL_S;
         if (happy != null && happy >= 60) this.laughUntil = t + 0.5;
     }
 
@@ -124,6 +127,10 @@ class Pad {
             // People settle and slouch: let the resting point follow, slowly, and only at rest.
             if (Math.abs(x) < Math.abs(c.reach) * 0.3) c.zero += x * Math.min(1, dt / 6);
         }
+        if ((this.levels.mouth || 0) >= ON) {
+            this.wideFrom ??= t;
+            if (t - this.wideFrom >= WIDE_S) { this.wideUntil = t + 0.7; this.talkUntil = -Infinity; }
+        } else this.wideFrom = null;
         if (this.shift) this._shift(t, events);
         for (const b of this.buttons) {
             const id = b.move, was = !!this.active[id];

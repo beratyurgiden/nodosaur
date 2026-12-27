@@ -90,3 +90,13 @@ test('an open mouth turns the stick into other buttons, and is a button itself o
     assert.deepEqual(downs(play(make(), [[1, face()], [0.3, open], [0.4, both], [0.3, open], [0.3, face()]])), ['X']);
     assert.deepEqual(downs(play(make(), [[1, face()], [0.4, face({ turn: 0.2 })], [0.3, face()]])), ['L']);
 });
+
+test('a mouth held wide open is not speech, however the SDK calls it; quick syllables still are', () => {
+    const open = face({ mouth: 0.4 }), talk = { talking: true };
+    const one = play(new Pad(cal(), [B('mouth')]), [[1, face()], [0.6, open, talk], [0.3, face()]]);
+    assert.deepEqual(downs(one), ['mouth']);
+    const after = play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], [0.6, open, talk], [0.4, face(), talk], [0.3, face({ brows: 0.6 })]]);
+    assert.deepEqual(downs(after), ['mouth', 'brows']);
+    const words = Array.from({ length: 20 }, (_, i) => [0.14, i % 2 ? open : face(), talk]);
+    assert.deepEqual(downs(play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], ...words])), []);
+});

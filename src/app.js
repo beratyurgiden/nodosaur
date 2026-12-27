@@ -235,7 +235,7 @@ function speedItem(again) {
 function pickGame(id) {
     closeMenu(); game = fresh(id);
     loadGame();                       // it loads while you practise
-    if (practised.has(id)) startPlaying(true); else startPractice();
+    if (practised.has(id)) startPlaying(!game.straight); else startPractice();
 }
 async function loadGame(force = false) {
     if (outside || !game.url || (!force && loaded === game.url)) return;
@@ -326,7 +326,7 @@ function practise(t, f) {
     setTimeout(() => {
         if (practice !== P || mode !== 'practice') return;
         practised.add(game.id);
-        if (!aimed && calls(game)) startAim(() => startPlaying(true)); else startPlaying(true);
+        if (!aimed && calls(game)) startAim(() => startPlaying(!game.straight)); else startPlaying(!game.straight);
     }, 1200);
 }
 

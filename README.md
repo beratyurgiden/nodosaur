@@ -13,7 +13,7 @@ It does not come with a game. It plays the ones people already play: open Crossy
 | Mouth open | calls the pointer, or a key | back to playing |
 | Look away for a moment | the menu | the menu |
 
-Every game starts with the pointer, because every game starts with something to click. It is slow for a small lean, hurries only if you keep leaning, and stands still while you click. Lost? Open your mouth and the pointer is back where you last clicked, which is usually "play again". It also reaches the app's own buttons, Close among them. You try it on three buttons before your first game, and the menu has a speed setting. The app's own menus need no hands either: the highlight walks by itself and a raised eyebrow picks. Starting the app and pasting a new link do take a hand, for now.
+Most games start with the pointer, because most games start with something to click. It is slow for a small lean, hurries only if you keep leaning, and stands still while you click. Lost? Open your mouth and the pointer is back where you last clicked, which is usually "play again". It also reaches the app's own buttons, Close among them. You try it on three buttons before your first game, and the menu has a speed setting. The app's own menus need no hands either: the highlight walks by itself and a raised eyebrow picks. Starting the app and pasting a new link do take a hand, for now.
 
 Any movement can press any key. Pick the movement, press the key; it is kept for that game.
 
