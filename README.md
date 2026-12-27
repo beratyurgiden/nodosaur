@@ -1,3 +1,5 @@
+![Nodosaur: my face is the gamepad](pictures/cover.png)
+
 # Nodosaur
 
 A game controller you work with your face, by Berat Yurgiden, for anyone who can't or doesn't want to use their hands. Turn your head, raise your eyebrows or open your mouth, and the game gets a key press.
@@ -25,7 +27,7 @@ Any movement can press any key. Pick the movement, press the key; it is kept for
 
 Presage SmartSpectra reads the face. The app uses three of its signals:
 
-- **Face landmarks** become head turns, nods, raised brows and an open mouth, scaled to your own face. The first minute learns how far *you* move. Before a game you try each button, and a movement that doesn't get through is made easier on the spot.
+- **Face landmarks** become head turns, nods, raised brows and an open mouth, scaled to your own face. The first half minute learns how far *you* move. Before a game you try each button, and a movement that doesn't get through is made easier on the spot.
 - **Talking** and **expressions** hold presses back. Talking and laughing move the same muscles as playing does, so without them a chat with a friend plays the game for you. "Test it" in the menu counts both, with and without this filter, on your own face.
 
 If your movements get smaller over a long game, the app asks for less.
