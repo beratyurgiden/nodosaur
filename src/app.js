@@ -1,7 +1,7 @@
 'use strict';
 const { MOVES, Pad, calibrate } = require('./gestures');
 const { Glide } = require('./glide');
-const { Follow, Busy } = require('./follow');
+const { Follow, Busy, travelOf } = require('./follow');
 const { STEPS, CHOICES, NAMES, read, stepOf } = require('./feel');
 const { Lesson } = require('./learn');
 const { Practice } = require('./practice');
@@ -51,7 +51,8 @@ const calls = (g) => !g.pointer && !g.clicks && !outside && !g.buttons.some((b) 
 const mapped = (g) => [...g.buttons.map(({ id, label, key, move, mode: how, stops }) => ({ id, label, key, move, mode: how, stops })), ...(calls(g) ? [CALL] : [])];
 // One movement brings the pointer and takes it away again; the eyebrows choose, as they do in our own menus.
 const POINTER = [{ id: 'click', label: 'Click', key: 'Click', move: 'brows', mode: 'tap', wait: 0.07, still: 2.4 }, { id: 'back', label: 'Back to playing', key: null, move: 'mouth', mode: 'tap', wait: 0.2, still: 2.4 }];
-const freshPointer = () => { glide = new Glide(feel.speed); follow = new Follow(feel); hands = new Busy(); };
+let travel;                                 // how far this player's head goes in a comfortable turn
+const freshPointer = () => { glide = new Glide(feel.speed); follow = new Follow({ ...feel, travel }); hands = new Busy(); };
 const store = {
     get: (id) => { try { return JSON.parse(localStorage.getItem(`game:${id}`)) || {}; } catch { return {}; } },
     set: (id, v) => localStorage.setItem(`game:${id}`, JSON.stringify(v)),
@@ -172,6 +173,7 @@ function log(what, more = {}) {
 function finishLearning() {
     const list = learning.list, { rest, tries } = learning.result(), found = calibrate(rest, tries);
     cal = { ...cal, ...found };
+    if (tries.left) travel = travelOf(rest, tries);
     if (list === EXTRA) {
         const can = EXTRA.filter((m) => cal[m].clear);
         learning = null; log('extra');

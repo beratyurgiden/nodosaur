@@ -47,6 +47,8 @@ class FaceCamera {
         else if (m.kind === 'odd') this.odd = m.message;
         else if (m.kind === 'error') {
             if (m.code === E.kSustainedLowFrameRate && this._mayGoOn()) this._again();
+            // The internet dropped for a moment, after it had worked: no reason to throw the player out of the game.
+            else if (m.code === E.kNetworkError && this.sent > 0 && this._mayGoOn()) this._again(true);
             else this.onerror(PLAIN[m.code] || m.message);
         } else if (m.kind === 'metrics') {
             const f = decodeMetrics(m.buf).face;
@@ -74,12 +76,13 @@ class FaceCamera {
         return this.stops.push(now) <= AGAIN;
     }
     /** A new session on the same camera, with less to do. What was learned about the face is kept. */
-    async _again() {
-        this.restarting = true;
+    async _again(offline = false) {
+        if (this.restarting && !offline) return; this.restarting = true;
         this.onslow(this.state());
-        this.onhint('The computer is busy. Making the picture lighter and picking up again.');
+        this.onhint(offline ? 'The internet dropped. Picking up again.' : 'The computer is busy. Making the picture lighter and picking up again.');
         this.frames = []; this.camera.unfeed();
-        try { this.camera.lighter(); if (!this.closed) await this._session(); } catch (e) { if (!this.closed) this.onerror(`Reading your face could not pick up again: ${e.message}`); }
+        if (offline) await new Promise((r) => setTimeout(r, 2000 * this.stops.length));
+        try { if (!offline) this.camera.lighter(); if (!this.closed) await this._session(); } catch (e) { if (!this.closed) this.onerror(`Reading your face could not pick up again: ${e.message}`); }
     }
     /** Numbers about speed, to see which part is slow. */
     state() { return { rate: this.rate, camera: this.camera.how, set: this.camera.set, cameraFps: this.camera.fps, light: this.camera.light, counts: this.camera.counts, trouble: this.camera.trouble || this.odd, sent: this.sent, dropped: this.dropped, stops: this.stops.length }; }
