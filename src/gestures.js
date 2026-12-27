@@ -38,6 +38,8 @@ const AGAIN = 0.25;         // the next press of the same movement starts from w
 const SAME_S = 0.35;        // chin and brows often go up together: for the same key that is one press
 const TALK_TAIL_S = 0.9;    // speech has gaps; stay careful through them
 const FACE_LOST_S = 0.4;
+const WALK_LOST_S = 1;      // a walk goes on through a short gap in the readings
+const WALK = { on: 0.42, off: 0.27, side: 0.5, sideOff: 0.33, turn: 0.08 };   // of a full lean; side: share of the larger direction that makes it a diagonal; turn: seconds a new direction has to last
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
 /** rest: features while still. tries: { move: [[features...], ...] }. */
@@ -82,6 +84,9 @@ class Pad {
         this.cal = structuredClone(cal);
         this.buttons = buttons;
         this.taps = new Set(buttons.filter((b) => b.mode === 'tap' && MOVES[b.move].head).map((b) => b.move));
+        // Head directions that are held, both ways: walking. The head is one stick then, not four buttons.
+        const walk = buttons.filter((b) => b.mode === 'hold' && MOVES[b.move].head);
+        this.walk = filter && walk.length > 2 ? walk : null;
         this.shift = buttons.some((b) => MOVES[b.move].open);   // is an open mouth a Shift here?
         this.shifted = false; this.used = false; this.tapUp = null;
         this.filter = filter;
@@ -179,8 +184,10 @@ class Pad {
             if (Math.abs(x) < Math.abs(c.reach) * 0.3) c.zero += x * Math.min(1, dt / 6);
         }
         this._mouth(t);
+        if (this.walk) this._walk(t, events);
         if (this.shift) this._shift(t, events);
         for (const b of this.buttons) {
+            if (this.walk?.includes(b)) continue;
             const id = b.move, was = !!this.active[id];
             if (this.shift && id === 'mouth') continue;
             let level = this.levels[id] || 0;
@@ -212,6 +219,23 @@ class Pad {
             }
         }
         return events;
+    }
+
+    /**
+     * Walking: a small lean starts it, nearly back in the middle stops it, and a clear lean both ways is a diagonal.
+     * Nothing ever holds a step back, not talking either: a figure that won't go is worse than one step too many.
+     */
+    _walk(t, events) {
+        const l = this.levels, x = (l.right || 0) - (l.left || 0), y = (l.down || 0) - (l.up || 0), far = Math.max(Math.abs(x), Math.abs(y));
+        const going = this.walk.some((b) => this.held.has(b.id));
+        const want = (b, v) => { const was = this.held.has(b.id); return far >= (going ? WALK.off : WALK.on) && v >= far * (was ? WALK.sideOff : WALK.side) && v >= (was ? WALK.off * 0.7 : WALK.off); };
+        const now = this.walk.map((b) => [b, want(b, { left: -x, right: x, up: -y, down: y }[b.move])]);
+        // On the way round a head brushes past directions nobody meant. Starting and stopping never wait.
+        const next = now.filter((n) => n[1]).map((n) => n[0].id).join(), turning = going && next && now.some(([b, down]) => down !== this.held.has(b.id));
+        if (!turning) this.turnTo = null;
+        else if (this.turnTo?.next !== next) { this.turnTo = { next, t }; return; } else if (t - this.turnTo.t < WALK.turn) return;
+        for (const [b, down] of now) if (!down) this._set(b, false, events);
+        for (const [b, down] of now) if (down) { if (!this.held.has(b.id)) this.presses++; this._set(b, true, events); }
     }
 
     /**
@@ -262,7 +286,7 @@ class Pad {
 
     /** No face for a moment: let go of everything, so nothing stays stuck. */
     idle(t) {
-        if (this.seen !== null && t - this.seen < FACE_LOST_S) return [];
+        if (this.seen !== null && t - this.seen < (this.walk ? WALK_LOST_S : FACE_LOST_S)) return [];
         return this.release();
     }
 

@@ -8,6 +8,8 @@
 //   hold    down for as long as you hold the movement
 //   switch  make the movement to press, make it again to let go: nobody can hold a face for a whole race
 
+// Walking: the head is one stick. Buying and serving happen by standing on a spot, so there is nothing else to press.
+const walking = () => [['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right']].map(([move, label]) => ({ id: label[0], label, key: `Arrow${label}`, move, mode: 'hold' }));
 const GAMES = [
     {
         id: 'crossy', art: '🐔', start: { x: 0.42, y: 0.73 }, name: 'Crossy Road', url: 'https://poki.com/en/g/crossy-road', main: true, straight: true, keysNeeded: 'head and eyebrows',   // straight: its first screen starts with a hop, no click needed
@@ -18,17 +20,11 @@ const GAMES = [
             { id: 'R', label: 'Right', key: 'ArrowRight', move: 'right', mode: 'tap' },
         ],
     },
+    { id: 'monkey', art: '🍌', name: 'Monkey Mart', url: 'https://poki.com/en/g/monkey-mart', main: true, straight: true, keysNeeded: 'walk with your head', buttons: walking() },
+    { id: 'pizza', art: '🐱', name: 'Cat Pizza', url: 'https://poki.com/en/g/cat-pizza', main: true, straight: true, keysNeeded: 'walk with your head', buttons: walking() },
+    { id: 'hotel', art: '🛎️', name: 'My Perfect Hotel', url: 'https://poki.com/en/g/my-perfect-hotel', main: true, straight: true, keysNeeded: 'walk with your head', buttons: walking() },
     {
         id: 'chess', art: '♞', name: 'Chess on Lichess', url: 'https://lichess.org/#ai', main: true, clicks: true, keysNeeded: 'the pointer, no clock', buttons: [],   // clicks: the pointer stays out, nothing else is needed
-    },
-    {
-        id: 'monkey', art: '🍌', name: 'Monkey Mart', url: 'https://poki.com/en/g/monkey-mart', main: true, keysNeeded: 'head only',
-        buttons: [
-            { id: 'U', label: 'Up', key: 'ArrowUp', move: 'up', mode: 'hold' },
-            { id: 'D', label: 'Down', key: 'ArrowDown', move: 'down', mode: 'hold' },
-            { id: 'L', label: 'Left', key: 'ArrowLeft', move: 'left', mode: 'hold' },
-            { id: 'R', label: 'Right', key: 'ArrowRight', move: 'right', mode: 'hold' },
-        ],
     },
     {
         id: 'hill', art: '🚗', name: 'Hill Climb Racing', url: 'https://poki.com/en/g/hill-climb-racing-lite', main: true, keysNeeded: 'eyebrows and head',

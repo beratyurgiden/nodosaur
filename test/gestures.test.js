@@ -150,3 +150,15 @@ test('Hill Climb: gas and brake each stay on without holding, never both', () =>
     const ev = play(pad, [rest, brow, rest, turn, rest, brow, rest, brow, rest, turn, rest, turn, rest]).map((e) => `${e[0]}${e[1] ? '+' : '-'}`);
     assert.deepEqual(ev, ['A+', 'A-', 'B+', 'B-', 'A+', 'A-', 'B+', 'B-']);
 });
+const WALKS = ['up', 'down', 'left', 'right'].map((m) => ({ id: m, move: m, mode: 'hold', key: m }));
+const calWalk = () => { const c = cal(); for (const [id, z] of [['up', -0.5], ['down', 0.5]]) c[id] = { zero: z, reach: 0.16, wobble: 0.005, asked: 0.16, clear: true }; return c; };
+test('walking: a small lean keeps going, the middle stops, a lean both ways is a diagonal', () => {
+    const ev = play(new Pad(calWalk(), WALKS), [[1, face()], [2, face({ turn: 0.1 })], [0.5, face()], [1, face({ turn: 0.12, nod: 0.6 })], [0.5, face()]]).map((e) => `${e[0]}${e[1] ? '+' : '-'}`);
+    assert.deepEqual(ev, ['left+', 'left-', 'down+', 'left+', 'down-', 'left-']);
+});
+test('walking goes on while talking and through a short gap, and never both opposite ways', () => {
+    const p = new Pad(calWalk(), WALKS); play(p, [[1, face()], [1, face({ turn: 0.15 }), { talking: true }]]);
+    assert.ok(p.held.has('left')); assert.deepEqual(p.idle(p.seen + 0.7), []); assert.deepEqual(p.idle(p.seen + 1.1), [{ id: 'left', down: false }]);
+    const q = new Pad(calWalk(), WALKS); let t = 0;
+    for (let i = 0; i < 600; i++) { t += 1 / 30; q.update(t, face({ turn: 0.25 * Math.sin(t * 3), nod: 0.5 + 0.2 * Math.cos(t * 2) })); assert.ok(!(q.held.has('left') && q.held.has('right')) && !(q.held.has('up') && q.held.has('down'))); }
+});

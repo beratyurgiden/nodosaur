@@ -19,7 +19,7 @@ function first() {
 }
 
 const since = Date.now() - process.uptime() * 1000 - 500;   // anything of ours older than this is another copy
-const PORTAL = 'https://physiology.presagetech.com/';
+const PORTAL = ['https://physiology.presagetech.com/', 'https://physiology.presagetech.com/auth/register'];
 const keys = createKeys();
 const keyFile = () => path.join(app.getPath('userData'), 'presage-key.bin');
 let win = null, overlay = null, game = null;
@@ -117,7 +117,7 @@ ipcMain.on('play', (e, how) => {
 });
 
 function guard(w) {
-    w.webContents.setWindowOpenHandler(({ url }) => { if (url === PORTAL) shell.openExternal(url); return { action: 'deny' }; });
+    w.webContents.setWindowOpenHandler(({ url }) => { if (PORTAL.includes(url)) shell.openExternal(url); return { action: 'deny' }; });
     w.webContents.on('will-navigate', (e) => e.preventDefault());
 }
 

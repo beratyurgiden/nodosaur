@@ -119,7 +119,7 @@ setInterval(() => {
     const now = performance.now(), gone = now - lastSeen > 450;
     $('seen').classList.toggle('gone', gone); $('seen').lastElementChild.textContent = gone ? 'Looking for your face' : 'I see you';
     if (gone && mode === 'play' && pad.seen !== null) {
-        send(pad.idle(pad.seen + 1)); send(pointer.idle(pointer.seen === null ? 0 : pointer.seen + 1)); awaySince = null; desk.point(0, 0);
+        send(pad.idle(pad.seen + (now - lastSeen) / 1000)); send(pointer.idle(pointer.seen === null ? 0 : pointer.seen + 1)); awaySince = null; desk.point(0, 0);
         draw(source.restarting ? 'The computer is busy. Back in a moment.' : 'I can’t see your face. Look at the screen and it goes on by itself.', true);
         if (outside && !source.restarting && now - lastSeen > PAUSE_S * 1000) return pause();
     }
@@ -590,7 +590,7 @@ function play(t, f) {
     const less = Object.keys(mine.eased).filter((m) => mine.eased[m] < (told[m] ?? 1) - 0.08);
     if (less.length) { for (const m of less) told[m] = mine.eased[m]; note = `Your movement got smaller, so this needs less now: ${less.map((m) => MOVES[m].short.toLowerCase()).join(', ')}`; noteUntil = t + 3; }
     // Looking right away from the screen is the pause: nobody plays like that by accident.
-    const away = Math.max(pad.levels.left || 0, pad.levels.right || 0) >= (pointing || game.pointer ? FAR * 1.4 : FAR);
+    const away = Math.max(pad.levels.left || 0, pad.levels.right || 0) >= (pointing || game.pointer || pad.walk ? FAR * 1.4 : FAR);
     awaySince = away ? awaySince ?? t : null;
     if (away && t - awaySince >= PAUSE_S) { beep(440, 200); return pause(); }
     // Presses show at once, the rest ten times a second: drawing next to a game is not free.

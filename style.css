@@ -144,6 +144,7 @@ button.link { background:none; padding:0; margin-right:18px; font-weight:500; te
 #powered b { display:block; font-size:34px; font-weight:800; line-height:1.1; letter-spacing:-.015em; }
 #powered p { font-size:16px; line-height:1.35; margin-top:8px; }
 #keyline { display:flex; justify-content:space-between; }
+#signup { margin:4px 0 8px; font-size:17px; } #signup a, #hello .small a { color:var(--accent); font-weight:600; }
 #keyline a { color:var(--accent); font-weight:600; }
 .quit { font-size:15px; padding:7px 16px; border-radius:11px; }
 #bar button:hover, .quit:hover { background:var(--accent); color:#fff; }

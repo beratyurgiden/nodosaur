@@ -2,7 +2,7 @@
 
 A game controller you work with your face, by Berat Yurgiden, for anyone who can't or doesn't want to use their hands. Turn your head, raise your eyebrows or open your mouth, and the game gets a key press.
 
-It does not come with a game. It plays the ones people already play: open Crossy Road, Monkey Mart or Hill Climb Racing from the menu, play chess against the computer, or paste the link of any browser game.
+It does not come with a game. It plays the ones people already play: open Crossy Road, Monkey Mart, Cat Pizza, My Perfect Hotel or Hill Climb Racing from the menu, play chess against the computer, or paste the link of any browser game.
 
 ## How it plays
 
@@ -32,7 +32,7 @@ If your movements get smaller over a long game, the app asks for less.
 
 ## Run it
 
-Windows 10 or 11, a webcam, [Node.js](https://nodejs.org) 22 or newer, and a Presage API key from <https://physiology.presagetech.com>.
+Windows 10 or 11, a webcam, [Node.js](https://nodejs.org) 22 or newer, and a Presage API key (create an account at <https://physiology.presagetech.com/auth/register>).
 
 ```
 npm install

@@ -74,6 +74,20 @@ function createGameView(win, cursorFile, tell) {
         do { moved = false; await Promise.race([mouse('mouseMoved', { button: down.has('Click') ? 'left' : 'none', buttons: down.has('Click') ? 1 : 0 }), new Promise((r) => setTimeout(r, 1000))]); } while (moved && shown && pointing);
         moving = false;
     }
+    // Keys go to the part of a page that has the keyboard. On a game site that is often the page around the game, and
+    // a player who never clicks would press keys into nothing. So the big frame in the middle gets it, all the way in.
+    const INWARDS = `(() => { const a = document.activeElement; if (a && a !== document.body && !/^(IFRAME|HTML)$/.test(a.tagName)) return;
+        const all = [...document.querySelectorAll('iframe')].map((f) => [f, f.getBoundingClientRect()]).filter(([, r]) => r.width * r.height > innerWidth * innerHeight * 0.2).sort((p, q) => q[1].width * q[1].height - p[1].width * p[1].height);
+        if (all[0] && a !== all[0][0]) all[0][0].focus({ preventScroll: true }); })()`;
+    let waking = null;
+    function wake(wait = 0) {
+        clearTimeout(waking);
+        waking = setTimeout(async () => {
+            if (!shown || wc.isDestroyed()) return;
+            for (const f of wc.mainFrame.framesInSubtree.slice(0, 12)) { try { await Promise.race([f.executeJavaScript(INWARDS), new Promise((r) => setTimeout(r, 300))]); } catch { /* that part is gone or not ready */ } }
+        }, wait);
+    }
+    wc.on('did-frame-finish-load', () => wake(700));
     let placed = '';
     const ours = (type, more = {}) => win.webContents.sendInputEvent({ type, x: Math.round(at.x), y: Math.round(at.y), ...more });
     const place = () => { const x = Math.round(at.x) - 8, y = Math.round(at.y) - 6; if (placed === `${x} ${y}`) return false; placed = `${x} ${y}`; cursor.setBounds({ x, y, width: SIZE, height: SIZE }); return true; };
@@ -83,12 +97,12 @@ function createGameView(win, cursorFile, tell) {
         wc, counts,
         load(text, start) { const url = address(text); if (url) { this.forget(); middle = start && start.x > 0 && start.x < 1 && start.y > 0 && start.y < 1 ? { x: start.x, y: start.y } : { x: 0.5, y: 0.5 }; if (pointing) look(); wc.loadURL(url).catch(() => {}); } return url; },
         reload() { wc.reload(); },
-        show(on) { shown = on; if (!on) this.releaseAll(); look(); if (on) wc.focus(); },
+        show(on) { shown = on; if (!on) this.releaseAll(); look(); if (on) { wc.focus(); wake(150); } },
         bounds(b) { const first = !box.width; box = b; view.setBounds(b); if (first) { this.goHome(); if (pointing) tell({ kind: 'pointer', x: at.x, y: at.y }); } at = { x: Math.min(at.x, b.x + b.width - 2), y: Math.min(at.y, b.y + b.height - 2) }; if (pointing) place(); },
         /** Where the last click was: after a lost game "play again" is usually there. */
         goHome() { const h = home || middle; at = { x: box.x + box.width * h.x, y: box.y + box.height * h.y }; },
         forget() { home = null; },
-        point(on) { if (on && !pointing) this.goHome(); pointing = on; edge = 0; look(); if (on) { mouse('mouseMoved'); tell({ kind: 'pointer', x: at.x, y: at.y }); } },
+        point(on) { if (on && !pointing) this.goHome(); pointing = on; edge = 0; look(); if (on) { mouse('mouseMoved'); tell({ kind: 'pointer', x: at.x, y: at.y }); } else wake(100); },
         /** To a place in the window, in small steps: readings come 30 times a second, a screen shows 60. */
         toward(to, dt) {
             if (!shown || !pointing) return;
@@ -121,6 +135,7 @@ function createGameView(win, cursorFile, tell) {
             input('Input.dispatchKeyEvent', { type: press ? (k.text ? 'keyDown' : 'rawKeyDown') : 'keyUp', ...k, text: press ? k.text : undefined });
             return true;
         },
+        wake,
         releaseAll() { for (const k of [...down]) this.send(k, false); },
         close() { try { wc.close(); cursor.webContents.close(); } catch { /* gone already */ } },
     };
