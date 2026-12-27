@@ -56,7 +56,9 @@ function createGameView(win, cursorFile, tell) {
     // The pointer lives in the whole window, so that it reaches our own buttons above the game too.
     let box = { x: 0, y: 0, width: 0, height: 0 }, at = { x: 0, y: 0 }, home = null, pointing = false, shown = false, edge = 0;
     let middle = { x: 0.5, y: 0.5 };   // where the pointer first appears: some games have "play" in a known place
-    const inGame = () => at.y >= box.y;
+    const inGame = () => at.y >= box.y && at.x < box.x + box.width;
+    // Your picture may stand to the right of the game: the pointer gets there only by way of the bar on top.
+    const right = (y) => (y < box.y || at.x > box.x + box.width ? Math.max(win.getContentSize()[0], box.x + box.width) : box.x + box.width) - 2;
     const down = new Set(), counts = { keys: 0, clicks: 0, failed: 0 };
     async function input(what, args) {
         try {
@@ -115,7 +117,7 @@ function createGameView(win, cursorFile, tell) {
             if (!shown || !pointing) return;
             const x = at.x + dx, y = at.y + dy;
             const was = inGame();
-            at = { x: Math.max(box.x + 1, Math.min(box.x + box.width - 2, x)), y: Math.max(1, Math.min(box.y + box.height - 2, y)) };
+            at = { x: Math.max(box.x + 1, Math.min(right(y), x)), y: Math.max(1, Math.min(box.y + box.height - 2, y)) };
             edge = y !== at.y ? edge + dt : 0;
             if (place()) { if (inGame()) { hover(); if (!was) ours('mouseLeave'); } else ours('mouseMove'); }
             if (edge > 0.8) input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x - box.x, y: Math.max(1, at.y - box.y), button: 'none', deltaX: 0, deltaY: (y - at.y) * 1.2 });
