@@ -1,0 +1,150 @@
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { app, BrowserWindow, globalShortcut, ipcMain, safeStorage, screen, session, shell } = require('electron');
+const { createReader } = require('./src/reader');
+const { createKeys } = require('./src/keys');
+const { createGameView } = require('./src/gameview');
+
+// The camera has to keep running while a game covers our window.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,UseEcoQoSForBackgroundProcess');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+// A game is heavy work too. Reading the face is small but must not wait its turn.
+function first() {
+    for (const { pid } of app.getAppMetrics()) { try { os.setPriority(pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* then as it was */ } }
+}
+
+const PORTAL = 'https://physiology.presagetech.com/';
+const keys = createKeys();
+const keyFile = () => path.join(app.getPath('userData'), 'presage-key.bin');
+let win = null, overlay = null, game = null;
+let playing = false, outside = false;   // outside: another program is being played, not the page in our window
+createReader(() => win);
+const fromMain = (e) => win && e.sender === win.webContents;
+
+ipcMain.handle('key:load', (e) => {
+    if (!fromMain(e)) return '';
+    try { return safeStorage.decryptString(fs.readFileSync(keyFile())); } catch { return ''; }
+});
+ipcMain.handle('key:save', (e, k) => {
+    if (!fromMain(e) || typeof k !== 'string' || !k || k.length > 1024 || !safeStorage.isEncryptionAvailable()) return false;
+    fs.writeFileSync(keyFile(), safeStorage.encryptString(k), { mode: 0o600 });
+    return true;
+});
+ipcMain.handle('key:forget', (e) => { if (fromMain(e)) fs.rmSync(keyFile(), { force: true }); });
+ipcMain.handle('test:save', (e, r) => {   // numbers only, written when the player asks for it
+    if (!fromMain(e)) return '';
+    const dir = path.join(app.getPath('userData'), 'tests'), file = path.join(dir, `test-${Date.now()}.json`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(r, null, 1));
+    return file;
+});
+// For adjusting the thresholds on a new face: numbers only, and only if the app was started with a folder for them.
+ipcMain.on('tuning', (e, r) => {
+    const dir = process.env.NODOSAUR_TUNING;
+    if (!fromMain(e) || !dir) return;
+    if (r.what.startsWith('play')) { r.sent = [...sent]; r.inside = { ...game?.counts }; }
+    fs.writeFileSync(path.join(dir, `tuning-${r.what}-${Date.now()}.json`), JSON.stringify(r));
+});
+// How busy the computer is, for the tuning log.
+let before = null;
+ipcMain.handle('load', () => {
+    const t = os.cpus().reduce((a, c) => { a.idle += c.times.idle; for (const k in c.times) a.all += c.times[k]; return a; }, { idle: 0, all: 0 });
+    const busy = before ? 1 - (t.idle - before.idle) / (t.all - before.all) : null; before = t;
+    if (process.platform === 'win32') first();
+    return { busy, cores: os.cpus().length, cpu: os.cpus()[0]?.model, ours: Object.fromEntries(app.getAppMetrics().map((m) => [`${m.type}${m.name ? ' ' + m.name : ''} ${m.pid}`, Math.round(m.cpu.percentCPUUsage * 10) / 10])) };
+});
+ipcMain.handle('keys:real', () => keys.real);
+
+// Keys go out only while something is being played: to the page in our window or, if the player chose so,
+// to whichever program is in front.
+let sent = [];
+const target = () => (outside ? keys : game);
+ipcMain.on('keys:press', (e, name, down) => {
+    if (!fromMain(e) || !(playing || !down)) return;
+    const ok = target().send(name, !!down);
+    if (process.env.NODOSAUR_TUNING && down && sent.length < 500) sent.push([name, ok, outside ? keys.front() : 'inside']);
+});
+// The face is read 30 times a second; the pointer glides between readings, and stops if they stop.
+let speed = { x: 0, y: 0, at: 0 }, rest = { x: 0, y: 0 };
+ipcMain.on('point', (e, x, y) => { if (fromMain(e) && Number.isFinite(x) && Number.isFinite(y)) speed = { x, y, at: Date.now() }; });
+let glided = Date.now();
+setInterval(() => {
+    const now = Date.now(), dt = Math.min(0.05, (now - glided) / 1000); glided = now;
+    if (!playing || now - speed.at > 200 || (!speed.x && !speed.y)) { rest = { x: 0, y: 0 }; return; }
+    if (!outside) return game.move(speed.x * dt, speed.y * dt, dt);
+    rest.x += speed.x * dt; rest.y += speed.y * dt;
+    const dx = Math.trunc(rest.x), dy = Math.trunc(rest.y);
+    if (dx || dy) { keys.move(dx, dy); rest.x -= dx; rest.y -= dy; }
+}, 8);
+ipcMain.on('keys:let-go', () => { keys.releaseAll(); game?.releaseAll(); });
+ipcMain.on('pad', (e, state) => { if (fromMain(e) && overlay) overlay.webContents.send('pad', state); });
+ipcMain.handle('game:load', (e, url) => (fromMain(e) ? game.load(url) : ''));
+ipcMain.on('game:reload', (e) => { if (fromMain(e)) game.reload(); });
+ipcMain.on('game:point', (e, on) => { if (fromMain(e)) game.point(!!on); });
+ipcMain.on('game:bounds', (e, b) => {
+    if (!fromMain(e) || !b || ![b.x, b.y, b.width, b.height].every((n) => Number.isFinite(n) && n >= 0 && n < 20000)) return;
+    game.bounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, Math.round(b.width)), height: Math.max(1, Math.round(b.height)) });
+});
+/** how: 'inside' (the page in our window), 'outside' (another program), or nothing: the menus. */
+ipcMain.on('play', (e, how) => {
+    if (!fromMain(e)) return;
+    keys.releaseAll(); game.releaseAll();
+    playing = !!how; outside = how === 'outside'; sent = [];
+    if (process.platform === 'win32') first();
+    game.show(how === 'inside');
+    if (how === 'inside') win.maximize();
+    if (outside) { overlay.showInactive(); win.minimize(); }   // the program behind us comes to the front
+    else { if (overlay.isVisible()) { overlay.hide(); win.restore(); win.show(); } if (!playing) { win.focus(); win.webContents.focus(); } }
+});
+
+function guard(w) {
+    w.webContents.setWindowOpenHandler(({ url }) => { if (url === PORTAL) shell.openExternal(url); return { action: 'deny' }; });
+    w.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+
+function createWindows() {
+    const web = { preload: path.join(__dirname, 'dist', 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
+    win = new BrowserWindow({ width: 1180, height: 760, minWidth: 900, minHeight: 620, backgroundColor: '#f4f1e8', autoHideMenuBar: true, title: 'Nodosaur', webPreferences: web });
+    guard(win);
+    win.loadFile(path.join(__dirname, 'index.html'));
+    game = createGameView(win, path.join(__dirname, 'cursor.html'), (m) => { if (win && !win.isDestroyed()) win.webContents.send('game', m); });
+    // Keys typed while the page has the keyboard still reach the pretend face.
+    game.wc.on('before-input-event', (_e, i) => { if (win && !i.isAutoRepeat) win.webContents.send('game', { kind: 'typed', key: i.key, down: i.type === 'keyDown' }); });
+    // The webcam has to be handed back on its automatic settings, so closing waits a moment for that.
+    let closing = false;
+    win.on('close', (e) => {
+        if (closing) return;
+        e.preventDefault(); closing = true;
+        win.hide();   // gone for the player at once; the camera follows in a moment
+        keys.releaseAll();
+        win.webContents.send('closing');
+        const shut = () => win && win.close();
+        ipcMain.once('closed', shut); setTimeout(shut, 2500);
+    });
+    win.on('closed', () => { win = null; game?.close(); app.quit(); });
+
+    const area = screen.getPrimaryDisplay().workArea, w = 900, h = 200;
+    overlay = new BrowserWindow({
+        width: w, height: h, x: area.x + Math.round((area.width - w) / 2), y: area.y + area.height - h - 8,
+        frame: false, transparent: true, resizable: false, skipTaskbar: true, focusable: false, show: false, hasShadow: false, webPreferences: web,
+    });
+    overlay.setAlwaysOnTop(true, 'screen-saver');
+    overlay.setIgnoreMouseEvents(true);
+    guard(overlay);
+    overlay.loadFile(path.join(__dirname, 'overlay.html'));
+}
+
+app.whenReady().then(() => {
+    session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => {
+        const types = (details && details.mediaTypes) || [];
+        done(permission === 'media' && win && wc === win.webContents && types.length === 1 && types[0] === 'video');
+    });
+    createWindows();
+    if (process.platform === 'win32') win.webContents.once('did-finish-load', first);
+    globalShortcut.register('F9', () => { if (win) win.webContents.send('pause'); });
+});
+app.on('will-quit', () => { keys.releaseAll(); globalShortcut.unregisterAll(); });
+app.on('window-all-closed', () => app.quit());

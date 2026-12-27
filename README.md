@@ -1,0 +1,60 @@
+# Nodosaur
+
+A game controller you work with your face, by Berat Yurgiden, for anyone who can't or doesn't want to use their hands. Turn your head, raise your eyebrows or open your mouth, and the game gets a key press.
+
+It does not come with a game. It plays the ones people already play: open Crossy Road, Subway Surfers or Monkey Mart from the menu, or paste the link of any browser game.
+
+## How it plays
+
+| | Playing | Pointer |
+|---|---|---|
+| Head left, right, up, down | the keys of that game | moves the pointer |
+| Eyebrows up | the keys of that game | click |
+| Mouth open | calls the pointer, or a key | back to playing |
+| Look away for a moment | the menu | the menu |
+
+Every game starts with the pointer, because every game starts with something to click. It is slow for a small lean, hurries only if you keep leaning, and stands still while you click. Lost? Open your mouth and the pointer is back where you last clicked, which is usually "play again". It also reaches the app's own buttons, Close among them. You try it on three buttons before your first game, and the menu has a speed setting. The app's own menus need no hands either: the highlight walks by itself and a raised eyebrow picks. Starting the app and pasting a new link do take a hand, for now.
+
+Any movement can press any key. Pick the movement, press the key; it is kept for that game.
+
+## What the face signals do
+
+Presage SmartSpectra reads the face. The app uses three of its signals:
+
+- **Face landmarks** become head turns, nods, raised brows and an open mouth, scaled to your own face. The first minute learns how far *you* move. Before a game you try each button, and a movement that doesn't get through is made easier on the spot.
+- **Talking** and **expressions** hold presses back. Talking and laughing move the same muscles as playing does, so without them a chat with a friend plays the game for you. "Test it" in the menu counts both, with and without this filter, on your own face.
+
+If your movements get smaller over a long game, the app asks for less.
+
+## Run it
+
+Windows 10 or 11, a webcam, [Node.js](https://nodejs.org) 22 or newer, and a Presage API key from <https://physiology.presagetech.com>.
+
+```
+npm install
+npm start
+```
+
+Paste the key into the app. It is never written to a file unless you tick "Remember it", and then it is encrypted by Windows. "Look around without a camera" runs everything with a pretend face on the number keys, with no key and no measuring time used.
+
+`npm test` runs the tests of the movement logic.
+
+The game window should also work on macOS and Linux, but that has not been tried with a real face. Sending keys to *other* programs works on Windows only.
+
+## Good to know
+
+- Presage counts measuring time. The camera goes off by itself after a minute without a face, and the bottom line shows how long has been measured.
+- If the computer is too busy, the SDK ends the session. Presage advises against restarting without asking. That would need a hand, so this app picks up again by itself, at most five times in ten minutes, and says so before the camera comes on.
+- One movement is one press. There is no autoplay and no turbo. Don't use it where a game's rules forbid other input devices.
+- The games belong to their makers and open as their own web pages, ads included. This project is not connected to them.
+- It is for play. It is not a medical device and says nothing about your health.
+
+What happens to your data is in [TERMS.md](TERMS.md).
+
+## Inside
+
+`camera.js` and `pump.js` take small frames off the webcam in a worker, `reader.js` hands them to SmartSpectra in the main process, `face.js` turns 478 points into a few movements, `gestures.js` decides what is a press, `glide.js` steers the pointer, and `gameview.js` gives it to the game.
+
+Nod, the T-Rex who copies your face, is drawn live with three.js from the shapes in `nod.mjs`; `electron pictures.js` makes the small pictures on the buttons. The lettering is Figtree (`fonts/OFL.txt`).
+
+Made by Berat Yurgiden. MIT licence, © 2026 Berat Yurgiden. The Presage SDK has its own licence.

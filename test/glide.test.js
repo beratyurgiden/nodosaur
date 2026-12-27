@@ -1,0 +1,21 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const { Glide, SPEEDS } = require('../src/glide');
+function lean(g, x, y, secs, from = 0) { let v; for (let i = 0; i <= secs * 30; i++) v = g.step(from + i / 30, { x, y }); return v; }
+
+test('a head at rest, or trembling a little, leaves the pointer where it is', () => {
+    const g = new Glide();
+    for (let i = 0; i < 300; i++) assert.deepEqual(g.step(i / 30, { x: 0.3 * Math.sin(i), y: 0.25 * Math.cos(i * 1.7) }), { x: 0, y: 0 });
+});
+test('a small lean is slow, a full one quicker, and only a lean that is kept up hurries', () => {
+    const small = lean(new Glide(), 0.5, 0, 0.6).x, full = lean(new Glide(), 1, 0, 0.6).x, kept = lean(new Glide(), 1, 0, 3).x;
+    assert.ok(small > 5 && small < 90, `${small}`); assert.ok(full > small * 2 && full <= SPEEDS.normal); assert.ok(kept > full * 1.5 && kept < SPEEDS.normal * 2);
+});
+test('it goes all four ways alike and straightens a nearly straight lean', () => {
+    const g = lean(new Glide(), 1, 0.2, 0.6); assert.equal(g.y, 0);
+    assert.ok(Math.abs(lean(new Glide(), -1, 0, 0.6).x + lean(new Glide(), 0, 1, 0.6).y) < 1e-6);
+});
+test('it stops at once when told to, and the setting changes the speed', () => {
+    const g = new Glide(); lean(g, 1, 0, 1); assert.deepEqual(g.step(1.1, { x: 1, y: 0 }, true), { x: 0, y: 0 });
+    assert.ok(lean(new Glide('slow'), 1, 0, 1).x < lean(new Glide('fast'), 1, 0, 1).x);
+});

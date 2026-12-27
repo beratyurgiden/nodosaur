@@ -1,0 +1,23 @@
+{
+  "name": "nodosaur",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An on-screen game controller for anyone who can't or doesn't want to use their hands. Face movements, read by Presage SmartSpectra, press real keys.",
+  "author": "Berat Yurgiden",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "build": "node build.js",
+    "start": "node build.js && electron .",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@smartspectra/node-sdk": "3.5.0",
+    "koffi": "^2.10.0"
+  },
+  "devDependencies": {
+    "electron": "43.8.1",
+    "esbuild": "^0.25.0",
+    "three": "^0.188.0"
+  }
+}

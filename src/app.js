@@ -1,0 +1,601 @@
+'use strict';
+const { MOVES, Pad, calibrate } = require('./gestures');
+const { Glide, SPEEDS } = require('./glide');
+const { Lesson } = require('./learn');
+const { Practice } = require('./practice');
+const { GAMES, KEYS, keyName } = require('./games');
+const { withChanges, keyFrom } = require('./saved');
+const { buildPad, drawPad } = require('./padview');
+const { FaceCamera, PretendFace } = require('./source');
+const { Nod, SHOW: MOVE } = require('./nod.mjs');
+
+const $ = (id) => document.getElementById(id);
+const desk = window.desk;
+const LEARN = ['brows', 'mouth', 'left', 'right', 'up', 'down'];
+const EXTRA = ['tiltL', 'tiltR', 'browL', 'browR', 'lipsL', 'lipsR'];
+const SCAN_MS = 1800, PAUSE_S = 1.5, FAR = 2, READ_S = 30;
+
+let startedAt = 0, warned = false, known = null, measured = 0;   // known: this face, until the app is closed
+let track = [];   // the same while playing, since the last line in the log
+let glide = new Glide(), aim = null, aimed = false;
+let trace = [];   // face measurements since the camera came on, for the test file; never pictures
+let source = null, cal = null, game = null, pad = null, mode = 'setup';
+let lastSeen = 0, unclear = [];
+let practice = null, practised = new Set(), pressed = [], drawn = 0, playFrom = null;
+let pointing = false, pointer = null, outside = false, shapeNow = '', loaded = '', page = { loading: false, note: '', until: 0 };
+let learning = null, menu = null, proving = null, awaySince = null, noteUntil = 0, note = '', told = {};
+
+// ---------- small things
+
+let audio = null;
+function beep(hz = 660, ms = 110) {
+    audio ||= new AudioContext();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = hz; g.gain.value = 0.08; o.connect(g).connect(audio.destination);
+    o.start(); o.stop(audio.currentTime + ms / 1000);
+}
+function show(which) {
+    for (const id of ['learn', 'menu', 'ready', 'practice', 'aim', 'prove']) $(id).hidden = id !== which;
+}
+const lean = (p) => ({ x: (p.levels.right || 0) - (p.levels.left || 0), y: (p.levels.down || 0) - (p.levels.up || 0) });
+// The mouth calls the pointer wherever the game has no other use for it.
+const CALL = { id: 'point', label: 'Pointer', key: null, move: 'mouth', mode: 'tap', wait: 0.25, still: true };
+const calls = (g) => !g.pointer && !outside && !g.buttons.some((b) => b.move === 'mouth' || MOVES[b.move].open);
+const mapped = (g) => [...g.buttons.map(({ id, label, key, move, mode: how }) => ({ id, label, key, move, mode: how })), ...(calls(g) ? [CALL] : [])];
+// One movement brings the pointer and takes it away again; the eyebrows choose, as they do in our own menus.
+const POINTER = [{ id: 'click', label: 'Click', key: 'Click', move: 'brows', mode: 'tap', wait: 0.07, still: true }, { id: 'back', label: 'Back to playing', key: null, move: 'mouth', mode: 'tap', wait: 0.2, still: true }];
+/** The face is busy with a click or with the switch: the pointer must not run off meanwhile. */
+const busyFace = (p) => (p.levels.mouth || 0) > 0.25 || (p.levels.brows || 0) > 0.2;
+const store = {
+    get: (id) => { try { return JSON.parse(localStorage.getItem(`game:${id}`)) || {}; } catch { return {}; } },
+    set: (id, v) => localStorage.setItem(`game:${id}`, JSON.stringify(v)),
+};
+const fresh = (id) => withChanges(GAMES.find((g) => g.id === id), store.get(id));
+const picture = (p) => ({ lean: lean(p), buttons: Object.fromEntries(p.buttons.map((b) => [b.id, { level: p.levels[b.move] || 0, down: p.held.has(b.id), mode: b.mode }])) });
+
+// ---------- camera on and off
+
+async function begin(src) {
+    source = src;
+    $('setup').hidden = true; $('stage').hidden = false; $('live').hidden = src instanceof PretendFace;
+    $('pretend').hidden = !(src instanceof PretendFace);
+    $('hint').textContent = '';
+    show('');
+    src.onstream = (s) => { $('video').srcObject = s; $('video').play().catch(() => {}); };
+    src.onhint = (text) => { $('hint').textContent = text || ''; };
+    src.onerror = (text) => stop(text);
+    src.onslow = (now) => log('slow', now);
+    src.onmood = (m) => { for (const p of [pad, pointer, menu?.pad, aim?.pad, proving?.plain, proving?.ours]) if (p) p.mood(p.seen ?? 0, m); };
+    src.onface = onface;
+    mode = 'waiting'; lastSeen = 0; trace = []; startedAt = performance.now(); warned = false;
+    log('start');
+    try { await src.start(); } catch (e) { stop(`The camera could not start: ${e.message}`); }
+}
+
+async function stop(why = '') {
+    if (!source) return;
+    if (why) log('stopped', { why });
+    const s = source; source = null;
+    leaveGame(); mode = 'setup'; learning = menu = proving = practice = aim = cal = null;
+    $('video').srcObject = null;
+    $('setup').hidden = false; $('stage').hidden = true; $('live').hidden = true; $('pretend').hidden = true;
+    $('error').textContent = why; showForm(!!why); $('delay').textContent = '';
+    await s.stop();
+}
+
+// ---------- every frame of face
+
+function onface(t, f) {
+    if (!f) return;
+    lastSeen = performance.now();
+    if (trace.length < 6000 && mode !== 'play') trace.push({ t, mode, step: learning ? `${learning.phase}:${learning.move}` : practice ? `practice:${practice.ask?.move}` : proving ? proving.waiting || proving.part : null, ...f });
+    if (mode === 'play') track.push([+(t - (playFrom ?? t)).toFixed(2), pointing ? 1 : 0, ...['brows', 'mouth', 'turn', 'nod', 'tilt'].map((k) => +f[k].toFixed(3)), ...['brows', 'mouth', 'left', 'right', 'up', 'down'].map((k) => +((pointing ? pointer : pad).levels[k] || 0).toFixed(2)), t < pad.talkUntil ? 1 : 0]);
+    if (mode === 'waiting') { $('hint').textContent = ''; if (known) { ({ cal, unclear } = structuredClone(known)); chooseGame(); } else { cal = null; startLearning(t); } }
+    else if (mode === 'extra') startLearning(t, EXTRA);
+    else if (mode === 'learning') learn(t, f);
+    else if (mode === 'menu') { if (menu.pad.update(t, f).some((e) => e.down)) menu.pick(); if (menu) showReady(menu.pad); }
+    else if (mode === 'practice') practise(t, f);
+    else if (mode === 'aim') aiming(t, f);
+    else if (mode === 'play') play(t, f);
+    else if (mode === 'prove') prove(t, f);
+}
+
+// No face: let go of every key.
+setInterval(() => {
+    if (!source) return;
+    const now = performance.now(), gone = now - lastSeen > 450;
+    if (gone && mode === 'play' && pad.seen !== null) {
+        send(pad.idle(pad.seen + 1)); send(pointer.idle(pointer.seen === null ? 0 : pointer.seen + 1)); awaySince = null; desk.point(0, 0);
+        draw(source.restarting ? 'The computer is busy. Back in a moment.' : 'I can’t see your face. Look at the screen and it goes on by itself.', true);
+        if (outside && !source.restarting && now - lastSeen > PAUSE_S * 1000) return pause();
+    }
+    // Say what is wrong instead of waiting for ever, and leave a line about it in the log.
+    if (now - Math.max(lastSeen, startedAt) > 20000 && !warned && !source.restarting) {
+        warned = true; log('noface', { mode });
+        const st = source.state?.();
+        if (st) $('hint').textContent = !st.counts?.total ? 'The camera gives no picture. Another program may be using it: close that program, then start again.' : !st.sent ? 'The camera works, but Presage has not started reading yet. Still trying.' : 'The camera works, but I can’t find a face in the picture. Look straight at the camera.';
+    } else if (!gone && warned) { warned = false; $('hint').textContent = ''; }
+    // Measuring time is counted by Presage, so it is not spent on an empty chair.
+    if (!(source instanceof PretendFace)) {
+        if (now - Math.max(lastSeen, startedAt) > 60000 && !source.restarting) return stop('Nobody was in the picture for a minute, so the camera went off to save measuring time.');
+        if (source.frames.length) measured += 0.2;
+    }
+    const r = source.rate, gain = source.camera?.light?.gain || 1;
+    $('video').style.filter = gain > 1 ? `brightness(${gain})` : '';   // the preview shows what the SDK gets
+    $('delay').textContent = r == null ? '' : `${Math.round(r)} face readings a second${measured ? ` · ${Math.floor(measured / 60)}:${String(Math.floor(measured % 60)).padStart(2, '0')} measured since the app was opened` : ''}`;
+}, 200);
+
+// ---------- learning this face
+
+function startLearning(t, list = LEARN) {
+    learning = new Lesson(list);
+    mode = 'learning'; show('learn'); showLesson();
+}
+
+/** Either a resting face and "stay still", or one movement to do now. Never both, never what comes next. */
+function showLesson() {
+    const L = learning, m = MOVES[L.move];
+    const doing = L.phase === 'do', got = L.phase === 'got';
+    $('learn').className = `panel ${L.phase}`;
+    $('say').textContent = doing ? m.name : got ? 'Got it' : 'Stay still';
+    $('saymore').textContent = doing ? (m.head ? 'Just a little, eyes on the screen.' : 'As much as is comfortable.')
+        : got ? 'Back to your normal face.'
+            : L.phase === 'still' && L.moved ? 'That moved a little. Once more: do nothing.' : 'Rest your face and look at the screen.';
+    if (doing) beep(880); else if (got) beep(1320, 90);
+    $('step').replaceChildren(...L.list.map((id, i) => { const d = document.createElement('i'); d.className = i < L.at ? (L.tries[id]?.length ? 'done' : 'missed') : ''; return d; }));
+    $('step').setAttribute('aria-label', `${L.at} of ${L.list.length} movements learned`);
+}
+
+function learn(t, f) {
+    const L = learning, news = L.update(t, f);
+    if (L.done) return finishLearning();
+    if (news) showLesson(); else if (L.help) $('saymore').textContent = L.help;
+    $('learnbar').style.width = `${L.bar * 100}%`;
+}
+
+/** Only when the app was started for tuning: main.js ignores it otherwise. */
+function log(what, more = {}) {
+    desk.tuning({ what, more, cal, unclear, rate: source?.rate ?? null, speed: source?.state?.() ?? null, busy: busy.slice(-12), steps: LEARN, extra: EXTRA, ...(what.startsWith('play') ? { track } : { trace }) });
+    if (what.startsWith('play')) track = [];
+}
+
+function finishLearning() {
+    const list = learning.list, { rest, tries } = learning.result(), found = calibrate(rest, tries);
+    cal = { ...cal, ...found };
+    if (list === EXTRA) {
+        const can = EXTRA.filter((m) => cal[m].clear);
+        learning = null; log('extra');
+        for (const m of EXTRA) if (!cal[m].clear) delete cal[m];
+        chooseGame();
+        $('menunote').textContent = can.length ? `You can also use: ${can.map((m) => MOVES[m].short.toLowerCase()).join(', ')}. Pick them on a game’s page.` : 'None of those were clear enough to trust.';
+        return;
+    }
+    unclear = LEARN.filter((m) => !cal[m].clear);
+    log('learned');
+    learning = null;
+    // Menus are worked with the eyebrows, so without them we have to ask again.
+    if (unclear.includes('brows')) {
+        $('say').textContent = 'I couldn’t see your eyebrows move';
+        $('saymore').textContent = 'Hair off your forehead helps, and so does a bigger movement. Trying again.';
+        mode = 'between'; setTimeout(() => { if (source) { known = null; mode = 'waiting'; } }, 4000);
+        return;
+    }
+    if (!(source instanceof PretendFace)) known = structuredClone({ cal, unclear });
+    chooseGame();
+}
+
+// ---------- menus: the highlight walks, a raised brow picks
+
+function scan(root, items) {
+    clearInterval(menu?.timer);
+    let at = 0;
+    const els = items.map(({ text, small, go }) => {
+        const b = document.createElement('button'), s = document.createElement('small');
+        b.append(text); if (small) { s.textContent = small; b.append(s); }
+        b.addEventListener('click', go);
+        return b;
+    });
+    root.replaceChildren(...els);
+    const mark = () => els.forEach((e, i) => e.classList.toggle('at', i === at));
+    const timer = setInterval(() => { at = (at + 1) % els.length; mark(); }, SCAN_MS);
+    mark();
+    menu = { timer, pad: new Pad(cal, [{ id: 'pick', move: 'brows', mode: 'tap' }]), pick: () => { beep(740, 80); els[at].click(); } };
+    // A brow that is still up from the last choice must not make the next one.
+    menu.pad.active.brows = true;
+    mode = 'menu';
+}
+const closeMenu = () => { clearInterval(menu?.timer); menu = null; };
+
+function chooseGame(all = false) {
+    show('menu'); practice = null;
+    $('menutitle').textContent = 'Pick a game';
+    $('menunote').textContent = unclear.length ? `Hard to see on you right now: ${unclear.map((m) => MOVES[m].short.toLowerCase()).join(', ')}. The practice will help with those.` : '';
+    const games = GAMES.filter((g) => !!g.main !== all).map((g) => ({ text: g.name, small: g.keysNeeded, go: () => pickGame(g.id) }));
+    scan($('choices'), all ? [...games,
+        { text: 'Test it: talk, laugh, press', small: 'how many presses are real', go: startProof },
+        { text: 'Look for more movements', small: 'up to six more buttons', go: () => { closeMenu(); mode = 'extra'; } },
+        { text: outside ? 'Play here in the window again' : 'Play another program instead', small: outside ? 'now: another program' : 'keys go to what is in front', go: () => { outside = !outside; chooseGame(true); } },
+        { text: 'Learn my face again', go: () => { closeMenu(); known = null; mode = 'waiting'; } },
+        { text: 'Practise the pointer', go: () => { closeMenu(); startAim(() => chooseGame()); } },
+        speedItem(() => chooseGame(true)),
+        { text: 'Turn the camera off', go: () => { closeMenu(); stop(); } },
+        { text: 'Close Nodosaur', go: quit },
+        { text: 'Back', go: () => chooseGame() },
+    ] : [...games, { text: 'More', small: 'other games, the talking test', go: () => chooseGame(true) }]);
+}
+
+/** Closing is always one step, and it takes the camera with it. */
+const quit = () => window.close();
+const speedNow = () => (localStorage.getItem('pointer-speed') in SPEEDS ? localStorage.getItem('pointer-speed') : 'normal');
+function speedItem(again) {
+    const all = Object.keys(SPEEDS);
+    return { text: 'Pointer speed', small: speedNow(), go: () => { localStorage.setItem('pointer-speed', all[(all.indexOf(speedNow()) + 1) % all.length]); again(); } };
+}
+
+function pickGame(id) {
+    closeMenu(); game = fresh(id);
+    loadGame();                       // it loads while you practise
+    if (practised.has(id)) startPlaying(true); else startPractice();
+}
+async function loadGame(force = false) {
+    if (outside || !game.url || (!force && loaded === game.url)) return;
+    loaded = game.url; page.note = '';
+    if (!await desk.loadGame(game.url)) page.note = 'That is not a link I can open.';
+}
+
+/** Where looking away from the game brings you. */
+function openGame() {
+    show('ready');
+    $('gametitle').textContent = `${game.name} is paused`;
+    buildPad($('pad'), mapped(game), game.pointer);
+    scan($('readychoices'), [
+        { text: 'Keep playing', go: () => startPlaying(false) },
+        ...(outside || game.pointer ? [] : [{ text: 'Use the pointer', go: () => startPlaying(true) }]),
+        { text: 'Change the keys', go: chooseMove },
+        { text: 'Practise again', go: () => { closeMenu(); startPractice(); } },
+        ...(outside ? [] : [speedItem(openGame)]),
+        { text: 'Another game', go: () => chooseGame() },
+        { text: 'Close Nodosaur', small: 'the camera goes off', go: quit },
+    ]);
+}
+
+// ---------- which movement presses which key: pick the movement, then press the key
+
+function chooseMove() {
+    show('menu');
+    $('menutitle').textContent = `Keys for ${game.name}`;
+    $('menunote').textContent = 'Pick a movement to change what it presses. Kept for this game.';
+    const moves = Object.keys(MOVES).filter((m) => !MOVES[m].open && cal[m] && !(game.pointer && MOVES[m].head));
+    scan($('choices'), [...moves.map((m) => {
+        const b = game.buttons.find((x) => x.move === m);
+        return { text: MOVES[m].short, small: b ? `${keyName(b.key)}${b.mode === 'switch' ? ', stays on' : ''}` : m === 'mouth' && calls(game) ? 'calls the pointer' : 'nothing', go: () => chooseKey(m) };
+    }),
+    { text: 'Back to how it came', go: () => { store.set(game.id, { ...store.get(game.id), keys: {} }); game = fresh(game.id); chooseMove(); } },
+    { text: 'Done', go: openGame }]);
+}
+function chooseKey(move) {
+    const now = game.buttons.find((b) => b.move === move), stay = now?.mode === 'switch';
+    const set = (to) => {
+        const was = store.get(game.id);
+        store.set(game.id, { ...was, keys: { ...was.keys, [move]: to } });
+        game = fresh(game.id); removeEventListener('keydown', typed, true); chooseMove();
+    };
+    const typed = (e) => { const key = keyFrom(e); if (!key) return; e.preventDefault(); e.stopPropagation(); set({ key, stay }); };
+    if (!(source instanceof PretendFace)) addEventListener('keydown', typed, true);
+    $('menutitle').textContent = `${MOVES[move].short}: press a key`;
+    $('menunote').textContent = 'Press any key on the keyboard now, or pick one here.';
+    scan($('choices'), [...KEYS.map((key) => ({ text: keyName(key), small: key === now?.key ? 'now' : '', go: () => set({ key, stay }) })),
+        { text: 'Nothing', go: () => set({ key: '' }) },
+        ...(now ? [{ text: stay ? 'Let go when I do' : 'Keep it pressed until I do it again', go: () => set({ key: now.key, stay: !stay }) }] : []),
+        { text: 'Back', go: () => { removeEventListener('keydown', typed, true); chooseMove(); } }]);
+}
+
+// ---------- practice: every button of this game, then the game starts by itself
+
+function startPractice() {
+    show('practice'); mode = 'practice';
+    practice = new Practice(cal, mapped(game));
+    for (const b of practice.buttons) practice.pad.active[b.move] = true;   // same reason as in the menus
+    $('practicename').textContent = game.name;
+    buildPad($('practicepad'), mapped(game), game.pointer);
+    showAsk();
+}
+
+/** One button to press now, or a face at rest: what comes next is not shown before it is time. */
+function showAsk(text = '') {
+    const P = practice, b = P.since === null ? null : P.ask;
+    $('asknote').textContent = text;
+    for (const el of $('practicepad').querySelectorAll('[data-id]')) el.classList.toggle('asked', !!b && el.dataset.id === b.id);
+    $('asktitle').textContent = b ? b.label : P.done ? 'Ready' : P.at ? 'Got it' : 'Stay still';
+    $('askhow').textContent = b ? MOVES[b.move].name : P.done ? 'The game starts now.' : 'Rest your face.';
+    $('practice').classList.toggle('resting', !b);
+    $('askbar').style.width = `${(P.at / P.asks.length) * 100}%`;
+    P.shown = P.since === null;
+}
+
+function practise(t, f) {
+    const P = practice, before = P.at, was = P.update(t, f);
+    drawPad($('practicepad'), { ...picture(P.pad) });
+    if (was === 'hit') { beep(1320, 90); showAsk(); }
+    else if (was === 'other') { beep(330, 120); showAsk(`That was “${P.said}”.`); }
+    else if (was === 'miss') { showAsk(P.at === before ? 'Not seen yet. It needs less now, try again.' : 'Leaving that one for now.'); if (P.at !== before && !P.done) $('asktitle').textContent = 'Stay still'; }
+    else if (P.shown && P.since !== null) { beep(880); showAsk(); }
+    if (!P.done || P.leaving) return;
+    P.leaving = true;
+    cal = P.result(); log('practice', { hard: [...P.hard] });
+    setTimeout(() => {
+        if (practice !== P || mode !== 'practice') return;
+        practised.add(game.id);
+        if (!aimed && calls(game)) startAim(() => startPlaying(true)); else startPlaying(true);
+    }, 1200);
+}
+
+/** On the game's page the controller moves with you before you go on. */
+function showReady(p) {
+    if ($('ready').hidden) return;
+    drawPad($('pad'), { lean: lean(p), buttons: Object.fromEntries(mapped(game).map((b) => [b.id, { level: p.levels[b.move] || 0, down: (p.levels[b.move] || 0) >= 0.55, mode: 'tap' }])) });
+}
+
+// ---------- the pointer, tried out once before it is needed
+
+const TARGETS = [[0.76, 0.3], [0.22, 0.68], [0.6, 0.78]], AIM_S = 20;
+function startAim(then) {
+    show('aim'); mode = 'aim'; practice = null; glide = new Glide(speedNow());
+    // -1: call the pointer. 0, 1, 2: a target. 3: send the pointer away.
+    aim = { pad: new Pad(cal, POINTER), at: -1, x: 0.5, y: 0.5, since: null, last: null, then };
+    for (const b of POINTER) aim.pad.active[b.move] = true;
+    showAim();
+}
+function showAim() {
+    const A = aim, spot = TARGETS[A.at];
+    $('aimtitle').textContent = A.at < 0 ? 'Open your mouth' : spot ? 'Lean, then raise your eyebrows' : 'Open your mouth again';
+    $('aimtext').textContent = A.at < 0 ? 'That calls the pointer, for a game’s own menus.' : spot ? 'Lean your head a little to move the pointer onto the button. Raised eyebrows click.' : 'The same movement sends the pointer away.';
+    $('spot').hidden = !spot; if (spot) { $('spot').style.left = `${spot[0] * 100}%`; $('spot').style.top = `${spot[1] * 100}%`; }
+    $('dart').toggleAttribute('hidden', !spot);
+    $('aimcount').textContent = spot ? `${A.at + 1} of ${TARGETS.length}` : '';
+    A.since = null;
+}
+function aiming(t, f) {
+    const A = aim, downs = A.pad.update(t, f).filter((e) => e.down).map((e) => e.id), dt = A.last === null ? 0 : Math.min(0.1, t - A.last), field = $('field');
+    A.last = t; A.since ??= t;
+    const spot = TARGETS[A.at], W = field.clientWidth, H = field.clientHeight;
+    const next = (hz) => { beep(hz, 90); A.at++; if (A.at > TARGETS.length) { aimed = true; aim = null; A.then(); } else showAim(); };
+    if (spot) {
+        const v = glide.step(t, lean(A.pad), t < A.pad.talkUntil || busyFace(A.pad));
+        A.x = Math.max(0, Math.min(1, A.x + (v.x * dt) / W)); A.y = Math.max(0, Math.min(1, A.y + (v.y * dt) / H));
+        $('dart').style.transform = `translate(${A.x * W - 8}px, ${A.y * H - 6}px)`;
+        const on = Math.abs(A.x - spot[0]) * W < $('spot').offsetWidth / 2 && Math.abs(A.y - spot[1]) * H < $('spot').offsetHeight / 2;
+        $('spot').classList.toggle('on', on);
+        if (downs.includes('click')) { if (on) return next(1320); beep(330, 120); $('aimtext').textContent = 'Not on the button yet. Lean a little more.'; }
+    } else if (downs.includes('back')) return next(1320);
+    if (t - A.since > AIM_S) next(520);   // nobody gets stuck here
+}
+
+// ---------- playing
+
+/** first: begin with the pointer, because a game opens with menus and a "play" to click. */
+function startPlaying(first) {
+    closeMenu(); practice = null; pressed = []; playFrom = null; shapeNow = '';
+    pad = new Pad(cal, mapped(game)); pointer = new Pad(cal, POINTER);
+    for (const p of [pad, pointer]) for (const b of p.buttons) p.active[b.move] = true;   // same reason as in the menus
+    awaySince = null; told = {}; mode = 'play'; track = []; glide = new Glide(speedNow()); note = ''; noteUntil = 0;
+    pointing = !outside && !game.pointer && first;
+    if (outside) $('video').pause();   // nobody sees it behind the other program
+    else {
+        document.body.classList.add('playing'); $('play').hidden = false;
+        $('url').value = game.url || ''; loadGame(); showMode(); sizeView();
+        if (!game.url) $('url').focus();
+    }
+    desk.pointing(!outside && (pointing || !!game.pointer));
+    desk.play(outside ? 'outside' : 'inside');
+}
+function setPointing(on) {
+    send(pad.release()); send(pointer.release()); desk.letGo(); desk.point(0, 0);
+    // The movement that switched is still being made: it must end before it can do anything in the new mode.
+    for (const p of [pad, pointer]) for (const b of p.buttons) p.active[b.move] = true;
+    pointing = on; beep(on ? 520 : 780, 120); desk.pointing(on); showMode();
+}
+function showMode() {
+    const p = pointing || game.pointer;
+    $('play').classList.toggle('pointing', !!p);
+    $('mode').querySelector('b').textContent = p ? 'Pointer' : 'Playing';
+    $('mode').querySelector('span').textContent = game.pointer ? 'Your head moves it.' : pointing ? 'Eyebrows click. Open your mouth to play on.' : calls(game) ? 'Lost, or in a menu? Open your mouth for the pointer.' : 'Look away for the menu.';
+    shapeNow = '';
+}
+function sizeView() { const r = $('view').getBoundingClientRect(); if (r.width) desk.gameBounds({ x: r.x, y: r.y, width: r.width, height: r.height }); }
+new ResizeObserver(sizeView).observe($('view'));
+
+function send(events) {
+    // A click the moment a face button lands: the finger-feel a face doesn't have.
+    if (events.some((e) => e.down)) beep(1150, 28);
+    for (const e of events) if (e.down) pressed.push([+(pad.seen - (playFrom ?? pad.seen)).toFixed(1), e.id]);
+    for (const e of events) {
+        const b = [...pad.buttons, ...pointer.buttons].find((x) => x.id === e.id);
+        if (!b.key) continue;
+        // A pointer click is over at once, so that a mouth still open cannot drag anything.
+        if (b.id === 'click') { if (e.down) { desk.press('Click', true); setTimeout(() => desk.press('Click', false), 70); } } else desk.press(b.key, e.down);
+    }
+}
+
+/** The controller under the game, or over another program. */
+function draw(text = '', bad = false) {
+    const now = pointing ? pointer : pad, stick = pointing || !!game.pointer;
+    if (outside) return desk.pad({ shape: pad.buttons, pointer: game.pointer, ...picture(pad), note: text });
+    const shape = `${pointing} ${game.id}`;
+    if (shape !== shapeNow) { shapeNow = shape; buildPad($('playpad'), now.buttons, stick); }
+    drawPad($('playpad'), { ...picture(now) });
+    $('playnote').textContent = text; $('playnote').classList.toggle('bad', bad);
+}
+
+function play(t, f) {
+    playFrom ??= t;
+    // Both read every frame, so each knows the face when its turn comes; only one may press.
+    const mine = pointing ? pointer : pad, other = pointing ? pad : pointer, events = mine.update(t, f);
+    other.update(t, f); other.held.clear();
+    const change = events.find((e) => e.down && (e.id === 'point' || e.id === 'back'));
+    if (change) { setPointing(change.id === 'point'); return draw(); }
+    send(events);
+    if (pointing || game.pointer) {
+        // The pointer waits while you talk, and stands still while the face clicks.
+        const v = glide.step(t, lean(mine), t < mine.talkUntil || t < mine.laughUntil || (pointing && busyFace(mine)));
+        desk.point(v.x, v.y);
+    }
+    if (mine.why) { note = mine.why === 'talking' ? 'Talking: buttons are resting' : mine.why === 'laughing' ? 'Laughing: buttons are resting' : 'Bring your head back to the middle first'; noteUntil = t + 1; }
+    const less = Object.keys(mine.eased).filter((m) => mine.eased[m] < (told[m] ?? 1) - 0.08);
+    if (less.length) { for (const m of less) told[m] = mine.eased[m]; note = `Your movement got smaller, so this needs less now: ${less.map((m) => MOVES[m].short.toLowerCase()).join(', ')}`; noteUntil = t + 3; }
+    // Looking right away from the screen is the pause: nobody plays like that by accident.
+    const away = Math.max(pad.levels.left || 0, pad.levels.right || 0) >= (pointing || game.pointer ? FAR * 1.4 : FAR);
+    awaySince = away ? awaySince ?? t : null;
+    if (away && t - awaySince >= PAUSE_S) { beep(440, 200); return pause(); }
+    // Presses show at once, the rest ten times a second: drawing next to a game is not free.
+    if (!events.length && t - drawn < 0.1) return;
+    drawn = t;
+    const about = page.note || (page.loading ? 'Loading the page.' : '');
+    draw(t < noteUntil ? note : !outside && about ? about : t - playFrom < 15 ? 'Look away from the screen for the menu.' : '');
+}
+
+function leaveGame() {
+    if (mode !== 'play') return;
+    log('play', { game: game.id, outside, seconds: pad.seen - playFrom, pressed });
+    send(pad.release()); send(pointer.release()); desk.letGo(); desk.point(0, 0); desk.pointing(false); desk.play('');
+    pad = pointer = null; mode = 'left';
+    document.body.classList.remove('playing'); $('play').hidden = true;
+    $('video').play().catch(() => {});
+}
+function pause() { leaveGame(); openGame(); }
+
+desk.onGame((m) => {
+    if (m.kind === 'typed') { if (source instanceof PretendFace) source.key(m.key, m.down); }
+    else if (m.kind === 'loading') page.loading = m.on;
+    else if (m.kind === 'at') { page.note = ''; if (document.activeElement !== $('url')) $('url').value = m.url; }
+    else if (m.kind === 'failed') { page.note = `The page did not open (${m.text}). Check the link or press Reload.`; loaded = ''; }
+    else if (m.kind === 'popup') { note = 'That wanted to open another page. It stays closed.'; if (pad) noteUntil = (pad.seen ?? 0) + 3; }
+});
+// Any link can take the place of the one that came with a game; it is kept for that game. Empty brings the first one back.
+$('go').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const was = store.get(game.id), text = $('url').value.trim();
+    const url = text ? await desk.loadGame(text) : '';
+    if (text && !url) { page.note = 'That is not a link I can open.'; return; }
+    store.set(game.id, { ...was, url }); game = fresh(game.id); page.note = '';
+    if (!text) await loadGame(true);
+    loaded = game.url; $('url').value = game.url || ''; $('url').blur();
+});
+$('reload').addEventListener('click', () => { page.note = ''; if (loaded) desk.reloadGame(); else loadGame(true); });
+$('leave').addEventListener('click', () => { if (mode === 'play') pause(); });
+$('about').addEventListener('click', () => $('credits').showModal());
+for (const b of document.querySelectorAll('.quit')) b.addEventListener('click', quit);
+desk.onClosing(async () => { await stop(); desk.closed(); });
+let busy = [];
+// A line in the tuning log every so often, so that a session cut short still says how fast it was.
+setInterval(() => { if (mode === 'play') log('playing', { game: game.id, seconds: pad.seen - playFrom, pressed }); }, 30000);
+setInterval(async () => { if (source) { busy.push(await desk.load()); if (busy.length > 60) busy.shift(); } }, 5000);
+desk.onPause(() => { if (mode === 'play') pause(); });
+
+// ---------- the test: ten asked-for presses, then talking and laughing
+
+const PASSAGE = 'Read this out loud, the way you would tell a friend. “My aunt once taught a parrot to say good morning. By spring it said good morning to the postman, the kettle and the moon. She tried teaching it good night. It thought about that, looked her in the eye, and said: good morning.” Now laugh, and keep talking about anything until the bar is full.';
+
+function startProof() {
+    closeMenu(); show('prove');
+    const buttons = [{ id: 'brows', move: 'brows', mode: 'tap' }, { id: 'mouth', move: 'mouth', mode: 'tap' }, { id: 'left', move: 'left', mode: 'tap' }, { id: 'right', move: 'right', mode: 'tap' }]
+        .filter((b) => cal[b.move].clear);
+    const asks = [];
+    while (asks.length < 10) asks.push(...buttons.map((b) => b.id).sort(() => Math.random() - 0.5));
+    asks.length = 10;
+    proving = { plain: new Pad(cal, buttons, false), ours: new Pad(cal, buttons), asks, n: -1, until: 0, hits: 0, wrong: 0, times: [], part: 'press' };
+    $('counts').hidden = true; mode = 'prove';
+}
+
+function prove(t, f) {
+    const P = proving, ours = P.ours.update(t, f).filter((e) => e.down).map((e) => e.id);
+    P.plain.update(t, f);
+    if (P.part === 'press') {
+        if (P.waiting && ours.length) {
+            for (const id of ours) if (P.waiting === id) { P.hits++; P.times.push(t - P.asked); P.waiting = null; } else P.wrong++;
+        }
+        if (t >= P.until) {
+            P.n++;
+            if (P.n >= P.asks.length * 2) {
+                P.part = 'talk'; P.from = t; P.base = [P.plain.presses, P.ours.presses];
+                $('provetitle').textContent = 'Now talk and laugh'; $('provetext').textContent = PASSAGE; $('counts').hidden = false;
+                return;
+            }
+            if (P.n % 2) {
+                P.waiting = P.asks[(P.n - 1) / 2]; P.asked = t; P.until = t + 2; beep(880);
+                $('provetitle').textContent = MOVES[P.waiting].name; $('provetext').textContent = 'Now.';
+            } else {
+                P.waiting = null; P.until = t + 1.5;
+                $('provetitle').textContent = 'Stay still'; $('provetext').textContent = `${P.n / 2} of 10 done.`;
+            }
+        }
+        $('provebar').style.width = `${(P.n / 20) * 100}%`;
+        return;
+    }
+    const plain = P.plain.presses - P.base[0], filtered = P.ours.presses - P.base[1];
+    $('plain').textContent = plain; $('ours').textContent = filtered;
+    $('provebar').style.width = `${Math.min(100, ((t - P.from) / READ_S) * 100)}%`;
+    if (t - P.from < READ_S) return;
+    const times = P.times.sort((a, b) => a - b);
+    const result = { date: new Date().toISOString(), simulated: source instanceof PretendFace, asked: 10, right: P.hits, other: P.wrong, medianSeconds: times[times.length >> 1] ?? null, talkSeconds: READ_S, plainFalse: plain, filteredFalse: filtered, readingsPerSecond: source.rate, camera: source.camera?.how ?? null };
+    proving = null;
+    log('test', result);
+    show('menu');
+    $('menutitle').textContent = `${result.right} of 10 presses landed. ${filtered} pressed by accident.`;
+    $('menunote').textContent = `While you talked and laughed for ${READ_S} seconds, the same movements without the filter would have pressed ${plain} times.${result.simulated ? ' These numbers come from the pretend face, not a person.' : ''}`;
+    scan($('choices'), [
+        { text: 'Choose a game', go: () => chooseGame() },
+        { text: 'Do the test again', go: startProof },
+        { text: 'Save these numbers on this computer', small: 'numbers only', go: async () => { const file = await desk.saveTest(result); $('menunote').textContent = `Saved: ${file}`; } },
+    ]);
+}
+
+// ---------- the first page
+
+const showForm = (on) => { $('keyform').hidden = !on; $('hello').hidden = on; $('powered').hidden = !on; $('setup').classList.toggle('form', on); };
+$('next').addEventListener('click', () => { showForm(true); $('key').focus(); });
+$('backhome').addEventListener('click', () => showForm(false));
+
+// Nod: on the first page he plays, while learning he does the movement you are asked for (and nothing while
+// you rest), and otherwise he mirrors you, so you can see what the app sees. Without 3D the app works as before.
+let nod = null;
+try { nod = new Nod(); } catch (e) { console.warn('Nod could not be drawn:', e.message); }
+const HOME = ['brows', 'left', 'mouth', 'right'], still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// The mouse, wherever his face is not busy with yours: he looks at it, and minds being clicked.
+let mouse = { x: 0, y: 0, at: -Infinity };
+addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY, at: performance.now() }; });
+if (nod) nod.canvas.addEventListener('click', (e) => { if (!$('setup').hidden || mode === 'menu') nod.poke(e.clientX, e.clientY); });
+if (nod) setInterval(() => {
+    if (document.hidden) return;
+    if (!$('setup').hidden) {
+        nod.into($('nodhome'), 'whole');
+        const now = performance.now() / 1000, turn = Math.floor(now / 2.4);
+        nod.dotted = !$('keyform').hidden;
+        if (performance.now() - mouse.at < 4000) nod.look(mouse.x, mouse.y);
+        else nod.to(!still && now % 2.4 > 1.2 ? MOVE[HOME[turn % HOME.length]] : { m: 0.5 });
+        return nod.step(0.5, still);
+    }
+    nod.dotted = false;
+    if (mode === 'play') {   // the game comes first
+        if (outside) return;
+        nod.into($('nodlive')); nod.mirror(performance.now() - lastSeen > 450 ? {} : (pointing ? pointer : pad).levels);
+        return nod.step(0.8, true);
+    }
+    if (learning) { nod.into($('learnicon')); nod.to(learning.phase === 'do' ? MOVE[learning.move] : {}); return nod.step(0.5, still); }
+    const p = menu?.pad || practice?.pad || aim?.pad || proving?.ours;
+    nod.into($('nodlive')); nod.mirror(p && p.seen !== null && performance.now() - lastSeen < 450 ? p.levels : {}); nod.step(0.8, still);
+}, 83);   // twelve pictures a second, as in a hand-drawn film: lively, and light on the computer
+
+desk.loadKey().then((k) => { if (k) { $('key').value = k; $('remember').checked = true; $('forget').hidden = false; } });
+$('keyform').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const key = $('key').value.trim();
+    if (!key) return;
+    $('error').textContent = '';
+    if ($('remember').checked) $('forget').hidden = !(await desk.saveKey(key)); else await desk.forgetKey();
+    if (!$('remember').checked) $('key').value = '';
+    begin(new FaceCamera(key));
+});
+$('forget').addEventListener('click', async () => { await desk.forgetKey(); $('key').value = ''; $('remember').checked = false; $('forget').hidden = true; });
+$('nocam').addEventListener('click', () => begin(new PretendFace()));
+$('stop').addEventListener('click', () => stop());

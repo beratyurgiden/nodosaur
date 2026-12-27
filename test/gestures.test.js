@@ -1,0 +1,92 @@
+'use strict';
+const test = require('node:test'); const assert = require('node:assert');
+const { Pad, calibrate } = require('../src/gestures');
+const still = { brows: 0.5, mouth: 0.02, smile: 0.7, turn: 0, tilt: 0, nod: 0.5 };
+const face = (o = {}) => ({ ...still, ...o });
+const cal = () => calibrate(Array(60).fill(still), {
+    brows: [Array(20).fill(face({ brows: 0.6 }))], mouth: [Array(20).fill(face({ mouth: 0.4 }))],
+    left: [Array(20).fill(face({ turn: 0.2 }))], right: [Array(20).fill(face({ turn: -0.2 }))],
+});
+const B = (move, mode = 'tap') => ({ id: move, move, mode });
+/** script: [seconds, face, mood?] */
+function play(pad, script) {
+    const ev = []; let t = 0;
+    for (const [secs, f, mood] of script) for (let i = 0; i < Math.round(secs * 30); i++) {
+        t += 1 / 30; if (mood) pad.mood(t, mood);
+        for (const e of pad.update(t, f)) ev.push([e.id, e.down, +t.toFixed(2)]);
+    }
+    return ev;
+}
+const downs = (ev) => ev.filter((e) => e[1]).map((e) => e[0]);
+
+test('one raised brow is one press and one release', () => {
+    const ev = play(new Pad(cal(), [B('brows')]), [[1, face()], [0.4, face({ brows: 0.6 })], [1, face()]]);
+    assert.deepEqual(ev.map((e) => e.slice(0, 2)), [['brows', true], ['brows', false]]);
+});
+test('left and right do not trigger each other', () => {
+    assert.deepEqual(downs(play(new Pad(cal(), [B('left'), B('right')]), [[1, face()], [0.4, face({ turn: 0.2 })], [0.4, face()], [0.4, face({ turn: -0.2 })]])), ['left', 'right']);
+});
+test('a wobble around the threshold does not repeat the press', () => {
+    const s = [[1, face()]]; for (let i = 0; i < 10; i++) s.push([0.05, face({ brows: 0.56 })], [0.05, face({ brows: 0.545 })]);
+    assert.equal(downs(play(new Pad(cal(), [B('brows')]), s)).length, 1);
+});
+test('talking: the plain version presses, the filtered one does not', () => {
+    const talk = [[1, face()]]; for (let i = 0; i < 8; i++) talk.push([0.2, face({ mouth: 0.35, brows: 0.58 }), { talking: true }], [0.2, face(), { talking: false }]);
+    assert.equal(downs(play(new Pad(cal(), [B('mouth'), B('brows')], false), talk)).length, 16);
+    assert.equal(downs(play(new Pad(cal(), [B('mouth'), B('brows')]), talk)).length, 0);
+});
+test('head turns still work while talking', () => {
+    assert.deepEqual(downs(play(new Pad(cal(), [B('left')]), [[1, face(), { talking: true }], [0.5, face({ turn: 0.2 }), { talking: true }]])), ['left']);
+});
+test('a switch button stays down until the movement is made again', () => {
+    const ev = play(new Pad(cal(), [B('brows', 'switch')]), [[1, face()], [0.3, face({ brows: 0.6 })], [3, face()], [0.3, face({ brows: 0.6 })], [1, face()]]);
+    assert.deepEqual(ev.map((e) => e[1]), [true, false]); assert.ok(ev[1][2] - ev[0][2] > 3);
+});
+test('losing the face lets go of everything, switches too', () => {
+    const p = new Pad(cal(), [B('brows', 'switch')]);
+    play(p, [[1, face()], [0.3, face({ brows: 0.6 })]]);
+    assert.equal(p.held.size, 1); assert.deepEqual(p.update(9, null), [{ id: 'brows', down: false }]);
+});
+test('slow slouching does not become a press', () => {
+    const s = []; for (let i = 0; i < 60; i++) s.push([0.5, face({ brows: 0.5 + i * 0.0015 })]);
+    assert.deepEqual(downs(play(new Pad(cal(), [B('brows')]), s)), []);
+});
+test('a movement that barely differs from rest is reported as unclear', () => {
+    const noisy = Array.from({ length: 60 }, (_, i) => face({ brows: 0.5 + (i % 2 ? 0.01 : -0.01) }));
+    assert.equal(calibrate(noisy, { brows: [Array(9).fill(face({ brows: 0.52 }))] }).brows.clear, false);
+});
+
+test('one eyebrow is told apart from both, and shaky movements are not offered', () => {
+    const rest = Array.from({ length: 60 }, (_, i) => ({ browside: 0.002 * Math.sin(i), brows: 0.5 }));
+    const one = Array.from({ length: 30 }, () => ({ browside: 0.06, brows: 0.53 }));
+    const both = Array.from({ length: 30 }, () => ({ browside: 0.001, brows: 0.6 }));
+    assert.equal(calibrate(rest, { browL: [one, one] }).browL.clear, true);
+    assert.equal(calibrate(rest, { browL: [both, both] }).browL.clear, false);
+});
+
+test('when presses get smaller the pad asks for less, but never for next to nothing', () => {
+    const pad = new Pad(cal(), [{ id: 'A', move: 'brows', mode: 'tap' }]);
+    let t = 0, down = 0;
+    const press = (size) => { for (const [n, v] of [[12, 0], [12, size], [12, 0]]) for (let i = 0; i < n; i++) { t += 1 / 30; down += pad.update(t, face({ brows: 0.5 + v })).filter((e) => e.down).length; } };
+    for (let i = 0; i < 5; i++) press(0.1);
+    assert.equal(down, 5);
+    for (let i = 0; i < 4; i++) press(0.05);           // half size: too small at first
+    down = 0; for (let i = 0; i < 5; i++) press(0.05);
+    assert.equal(down, 5);
+    down = 0; for (let i = 0; i < 20; i++) press(0.02);
+    assert.equal(down, 0);
+});
+
+test('a big head turn while learning still gives a stick that needs only a small one', () => {
+    const c = calibrate(Array(60).fill(still), { left: [Array(20).fill(face({ turn: 0.9 }))] });
+    const p = new Pad(c, [{ id: 'L', move: 'left', mode: 'hold' }]);
+    assert.deepEqual(p.update(0, face({ turn: 0.18 })), [{ id: 'L', down: true }]);
+});
+
+test('an open mouth turns the stick into other buttons, and is a button itself only when nothing else was done', () => {
+    const make = () => new Pad(cal(), [{ id: 'L', move: 'left', mode: 'hold' }, { id: 'B', move: 'mouth', mode: 'tap' }, { id: 'X', move: 'open-left', mode: 'tap' }]);
+    const open = face({ mouth: 0.4 }), both = face({ mouth: 0.4, turn: 0.2 });
+    assert.deepEqual(downs(play(make(), [[1, face()], [0.4, open], [0.3, face()]])), ['B']);
+    assert.deepEqual(downs(play(make(), [[1, face()], [0.3, open], [0.4, both], [0.3, open], [0.3, face()]])), ['X']);
+    assert.deepEqual(downs(play(make(), [[1, face()], [0.4, face({ turn: 0.2 })], [0.3, face()]])), ['L']);
+});

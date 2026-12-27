@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: mediastream:; img-src 'self' data: blob:; font-src 'self'">
+<title>Nodosaur</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Nodosaur <small>by Berat Yurgiden</small></h1>
+  <p id="pretend" class="tag" hidden>Pretend face: keys 1–9, no camera</p>
+  <p id="live" class="tag" hidden><i></i>Camera on <button id="stop">Turn it off</button></p>
+  <button class="quit" type="button">Close</button>
+</header>
+<main>
+  <section id="setup">
+    <!-- Presage's own logo can go here once they have allowed it. Until then: their name, in our type. -->
+    <div id="powered" hidden><span>Powered by</span><b>Presage SmartSpectra</b><p>It finds 478 points on your face in an ordinary webcam picture. Nodosaur turns their movement into buttons.</p></div>
+    <div id="nodhome"></div>
+    <div id="hello">
+      <h2>Play with your face.</h2>
+      <p>Nod plays with his face. So can you.</p>
+      <button class="big" id="next" type="button">Start</button>
+      <p class="made">Made by <b>Berat Yurgiden</b></p>
+    </div>
+    <form id="keyform" hidden>
+      <h3>Before the camera comes on</h3>
+      <ul>
+        <li>Presage SmartSpectra reads your face on this computer. The picture is never saved or sent.</li>
+        <li>The SDK contacts Presage to check your key and count time. It can also send measurements there, where an AI provider writes “Insights” from them. This app asks for none, and measures no pulse or breathing.</li>
+        <li>What the app learns about your face is forgotten when you close it.</li>
+        <li>If the computer gets too busy to read your face, reading picks up again by itself, up to five times in ten minutes.</li>
+        <li>You are 18 or older. You can turn the camera off at any time.</li>
+      </ul>
+      <p id="keyline"><label for="key">Your Presage API key</label> <a href="https://physiology.presagetech.com/" target="_blank" rel="noreferrer">Get a key</a></p>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" required>
+      <label class="tick"><input id="remember" type="checkbox"> Remember it on this computer, encrypted</label>
+      <button class="big" type="submit">I agree, turn the camera on</button>
+      <p class="small"><button id="backhome" type="button" class="link">Back</button> <button id="forget" type="button" class="link" hidden>Forget the saved key</button> <button id="nocam" type="button" class="link">Look around without a camera</button></p>
+      <p id="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="seen"><video id="video" muted playsinline></video><div id="nodlive" title="Nod does what the app sees you do"></div><p id="hint" role="status"></p></div>
+    <div id="learn" class="panel" hidden>
+      <div id="learnicon"></div><h2 id="say" role="status"></h2><p id="saymore"></p><div id="step" role="img"></div><div class="bar"><i id="learnbar"></i></div>
+    </div>
+    <div id="menu" class="panel" hidden>
+      <h2 id="menutitle"></h2><p id="menunote"></p><div id="choices"></div><p class="small scanline">The highlight moves by itself. <b>Raise your eyebrows</b> to choose.</p>
+    </div>
+    <div id="ready" class="panel" hidden>
+      <h2 id="gametitle"></h2><div id="pad" class="pad"></div>
+      <div id="readychoices"></div><p class="small scanline">The highlight moves by itself. <b>Raise your eyebrows</b> to choose.</p>
+    </div>
+    <div id="practice" class="panel" hidden>
+      <p class="small">Practice for <span id="practicename"></span></p><h2 id="asktitle" role="status"></h2><p id="askhow"></p><p id="asknote" role="status"></p>
+      <div id="practicepad" class="pad"></div><div class="bar"><i id="askbar"></i></div>
+    </div>
+    <div id="aim" class="panel" hidden>
+      <h2 id="aimtitle" role="status"></h2><p id="aimtext" role="status"></p>
+      <div id="field"><button id="spot" type="button" tabindex="-1">Click me</button><svg id="dart" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><path d="M8 6v42l11-10 7 17 9-4-7-16h15z"/></svg><span id="aimcount"></span></div>
+    </div>
+    <div id="prove" class="panel" hidden>
+      <h2 id="provetitle"></h2><p id="provetext"></p>
+      <div id="counts"><div><b id="plain">0</b><span>presses without the filter</span></div><div class="ours"><b id="ours">0</b><span>presses with it</span></div></div>
+      <div class="bar"><i id="provebar"></i></div>
+    </div>
+  </section>
+
+  <section id="play" hidden>
+    <div id="bar">
+      <p class="name">Nodosaur <small>by Berat Yurgiden</small></p>
+      <p id="mode" role="status"><b></b><span></span></p>
+      <form id="go"><input id="url" aria-label="Game link" placeholder="Paste the link of any game here" autocomplete="off" spellcheck="false"><button type="submit">Open</button></form>
+      <button id="reload" type="button">Reload</button><button id="leave" type="button">Menu</button><button class="quit" type="button">Close</button>
+    </div>
+    <div id="view"><p id="viewnote"></p></div>
+    <div id="strip"><div id="playpad" class="pad"></div><p id="playnote" role="status"></p></div>
+  </section>
+</main>
+<footer><span id="delay"></span><span>For play. Not a medical device. <button id="about" type="button" class="link">Credits</button></span></footer>
+<dialog id="credits">
+  <h3>Nodosaur</h3>
+  <p class="made">Made by <b>Berat Yurgiden</b></p>
+  <p>Powered by Presage SmartSpectra, which reads the face.</p>
+  <p>Drawn with three.js. Lettering: Figtree, by Erik Kennedy.</p>
+  <p>The games belong to the people who made them and run on their own web pages. None of them, nor Presage, is responsible for this app.</p>
+  <form method="dialog"><button>Back</button></form>
+</dialog>
+<script src="dist/app.js"></script>
+</body>
+</html>

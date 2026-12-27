@@ -1,0 +1,104 @@
+'use strict';
+// The game inside our own window, and the two ways of reaching it: keys and a pointer.
+// Games on the web usually sit in a frame that belongs to another site. Only the browser's own input
+// path finds its way into such a frame, so that is the one used here; pages see ordinary key presses.
+const { WebContentsView, session } = require('electron');
+const { vk } = require('./keys');
+
+const SIZE = 64;                       // of the drawn pointer
+const web = (url) => /^https?:\/\//i.test(url);
+/** What somebody typed or pasted, as an address; '' if it cannot be one. */
+function address(text) {
+    const s = String(text || '').trim();
+    if (!s || s.length > 2000 || /\s/.test(s)) return '';
+    try { const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`); return web(u.href) && /\.|^localhost$/.test(u.hostname) ? u.href : ''; } catch { return ''; }
+}
+/** One of our key names as the browser wants it. */
+function keyEvent(name) {
+    const code = vk(name);
+    if (code === null) return null;
+    if (name.length > 1) return { key: name === 'Space' ? ' ' : name, code: name, windowsVirtualKeyCode: code, text: { Space: ' ', Enter: '\r' }[name] };
+    return /\d/.test(name) ? { key: name, code: `Digit${name}`, windowsVirtualKeyCode: code, text: name } : { key: name.toLowerCase(), code: `Key${name}`, windowsVirtualKeyCode: code, text: name.toLowerCase() };
+}
+
+function createGameView(win, cursorFile, tell) {
+    const guest = session.fromPartition('persist:games');
+    // The page gets nothing of the computer: no camera, no microphone, no files.
+    guest.setPermissionRequestHandler((_wc, _p, done) => done(false));
+    guest.setPermissionCheckHandler(() => false);
+    guest.on('will-download', (e) => e.preventDefault());
+
+    const view = new WebContentsView({ webPreferences: { session: guest, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    const cursor = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
+    cursor.setBackgroundColor('#00000000');
+    cursor.webContents.loadFile(cursorFile);
+    const wc = view.webContents;
+    view.setVisible(false); cursor.setVisible(false);
+    win.contentView.addChildView(view); win.contentView.addChildView(cursor);
+
+    wc.setWindowOpenHandler(({ url }) => { tell({ kind: 'popup', url }); return { action: 'deny' }; });
+    const only = (e) => { if (!web(e.url)) e.preventDefault(); };
+    wc.on('will-frame-navigate', (e) => { if (e.isMainFrame) only(e); });
+    wc.on('will-redirect', (e) => { if (e.isMainFrame) only(e); });
+    wc.on('did-start-loading', () => tell({ kind: 'loading', on: true }));
+    wc.on('did-stop-loading', () => tell({ kind: 'loading', on: false }));
+    wc.on('did-navigate', (_e, url) => tell({ kind: 'at', url }));
+    wc.on('did-fail-load', (_e, code, text, _url, main) => { if (main && code !== -3) tell({ kind: 'failed', text }); });
+    wc.on('render-process-gone', () => tell({ kind: 'failed', text: 'the page stopped' }));
+
+    // The pointer lives in the whole window, so that it reaches our own buttons above the game too.
+    let box = { x: 0, y: 0, width: 0, height: 0 }, at = { x: 0, y: 0 }, home = null, pointing = false, shown = false, edge = 0;
+    const middle = { x: 0.5, y: 0.5 }, inGame = () => at.y >= box.y;
+    const down = new Set(), counts = { keys: 0, clicks: 0, failed: 0 };
+    async function input(what, args) {
+        try {
+            if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+            await wc.debugger.sendCommand(what, args); return true;
+        } catch (e) { counts.failed++; counts.trouble = e.message; return false; }
+    }
+    const mouse = (type, more = {}) => input('Input.dispatchMouseEvent', { type, x: at.x - box.x, y: at.y - box.y, button: 'none', ...more });
+    const ours = (type, more = {}) => win.webContents.sendInputEvent({ type, x: Math.round(at.x), y: Math.round(at.y), ...more });
+    const place = () => cursor.setBounds({ x: Math.round(at.x) - 8, y: Math.round(at.y) - 6, width: SIZE, height: SIZE });
+    const look = () => { view.setVisible(shown); cursor.setVisible(shown && pointing); if (pointing) place(); };
+
+    return {
+        wc, counts,
+        load(text) { const url = address(text); if (url) { this.forget(); if (pointing) look(); wc.loadURL(url).catch(() => {}); } return url; },
+        reload() { wc.reload(); },
+        show(on) { shown = on; if (!on) this.releaseAll(); look(); if (on) wc.focus(); },
+        bounds(b) { const first = !box.width; box = b; view.setBounds(b); if (first) this.goHome(); at = { x: Math.min(at.x, b.x + b.width - 2), y: Math.min(at.y, b.y + b.height - 2) }; if (pointing) place(); },
+        /** Where the last click was: after a lost game "play again" is usually there. */
+        goHome() { const h = home || middle; at = { x: box.x + box.width * h.x, y: box.y + box.height * h.y }; },
+        forget() { home = null; },
+        point(on) { if (on && !pointing) this.goHome(); pointing = on; edge = 0; look(); if (on) mouse('mouseMoved'); },
+        /** Moves the pointer; pushing on against the top or bottom of the window scrolls the page. */
+        move(dx, dy, dt) {
+            if (!shown || !pointing) return;
+            const x = at.x + dx, y = at.y + dy;
+            const was = inGame();
+            at = { x: Math.max(box.x + 1, Math.min(box.x + box.width - 2, x)), y: Math.max(1, Math.min(box.y + box.height - 2, y)) };
+            edge = y !== at.y ? edge + dt : 0;
+            place();
+            if (inGame()) { mouse('mouseMoved', { button: down.has('Click') ? 'left' : 'none', buttons: down.has('Click') ? 1 : 0 }); if (!was) ours('mouseLeave'); } else ours('mouseMove');
+            if (edge > 0.35) input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x - box.x, y: Math.max(1, at.y - box.y), button: 'none', deltaX: 0, deltaY: (y - at.y) * 1.2 });
+        },
+        send(name, press) {
+            if (press === down.has(name)) return true;
+            if (press) down.add(name); else down.delete(name);
+            if (name === 'Click' || name === 'RightClick') {
+                if (press) counts.clicks++;
+                const button = name === 'Click' ? 'left' : 'right';
+                if (!inGame()) { ours(press ? 'mouseDown' : 'mouseUp', { button, clickCount: 1 }); if (!press) setTimeout(() => { if (shown) wc.focus(); }, 60); return true; }
+                if (press) home = { x: (at.x - box.x) / box.width, y: (at.y - box.y) / box.height };
+                mouse(press ? 'mousePressed' : 'mouseReleased', { button, clickCount: 1 }); return true;
+            }
+            const k = keyEvent(name); if (!k) return false;
+            if (press) counts.keys++;
+            input('Input.dispatchKeyEvent', { type: press ? (k.text ? 'keyDown' : 'rawKeyDown') : 'keyUp', ...k, text: press ? k.text : undefined });
+            return true;
+        },
+        releaseAll() { for (const k of [...down]) this.send(k, false); },
+        close() { try { wc.close(); cursor.webContents.close(); } catch { /* gone already */ } },
+    };
+}
+module.exports = { createGameView, address, keyEvent };

@@ -1,0 +1,160 @@
+@font-face { font-family:Figtree; src:url("fonts/figtree.woff2") format("woff2"); font-weight:300 900; }
+:root { --ground:#ffe9dc; --card:#fff; --ink:#1b3a3b; --soft:#526a6a; --accent:#17605c; --mint:#bfeadb; --line:#f3d2bf; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; min-height:100vh; display:flex; flex-direction:column; background:var(--ground); color:var(--ink); font:18px/1.45 Figtree,"Segoe UI",sans-serif; }
+header, footer { display:flex; align-items:center; gap:18px; padding:18px 36px; }
+footer { justify-content:space-between; color:var(--soft); font-size:14px; }
+h1 { font-size:24px; font-weight:800; margin:0 auto 0 0; }
+h2 { font-size:44px; font-weight:800; line-height:1.08; letter-spacing:-.02em; margin:0 0 12px; text-wrap:balance; }
+h3 { margin:0; font-size:24px; font-weight:800; }
+p { margin:0 0 12px; }
+main { flex:1; display:grid; padding:0 36px 12px; }
+.small { font-size:15px; color:var(--soft); }
+.tag { margin:0; display:flex; align-items:center; gap:10px; font-size:15px; }
+.tag i { width:10px; height:10px; border-radius:50%; background:#d64a2e; }
+button { font:inherit; font-weight:600; color:inherit; background:var(--card); border:0; border-radius:14px; padding:10px 18px; cursor:pointer; }
+button.big { background:var(--accent); color:#fff; font-size:22px; font-weight:700; padding:16px 44px; border-radius:18px; }
+button.link { background:none; padding:0; margin-right:18px; font-weight:500; text-decoration:underline; }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+
+/* First page: Nod, one line, one button. Then what happens with the camera, and the key. */
+#setup { display:grid; grid-template-columns:1.15fr 1fr; gap:24px; align-items:center; max-width:1240px; width:100%; margin:auto; }
+#setup.form { grid-template-columns:.75fr 1fr; }
+#nodhome { height:min(74vh,760px); min-width:0; }
+#hello h2 { font-size:84px; line-height:.98; margin-bottom:20px; }
+#hello p { font-size:24px; color:var(--soft); margin-bottom:34px; }
+#keyform { background:var(--card); border-radius:28px; padding:28px 34px; display:grid; gap:11px; }
+#keyform ul { margin:0; padding-left:20px; font-size:15px; line-height:1.4; }
+#keyform li { margin-bottom:5px; }
+#keyform label { font-weight:600; }
+#key { font:inherit; padding:12px 14px; border:2px solid var(--line); border-radius:12px; background:#fff; width:100%; }
+#keyform .tick { font-size:16px; font-weight:500; }
+.tick input { accent-color:var(--accent); width:17px; height:17px; vertical-align:-2px; }
+#keyform p { margin:0; }
+#error { color:#a32100; font-weight:600; }
+
+/* You and Nod on the left, what to do on the right. */
+#stage { display:grid; grid-template-columns:320px 1fr; gap:56px; align-items:start; max-width:1180px; width:100%; margin:0 auto; padding-top:10px; }
+.seen { position:relative; }
+#nodlive { height:340px; }
+#video { width:132px; aspect-ratio:4/3; object-fit:cover; background:var(--line); border-radius:14px; transform:scaleX(-1); display:block; }
+#hint { min-height:3em; margin-top:12px; font-weight:600; }
+#stage:has(#learn:not([hidden])) { grid-template-columns:1fr; }
+#stage:has(#learn:not([hidden])) .seen { position:absolute; width:260px; }
+#stage:has(#learn:not([hidden])) #nodlive { display:none; }
+#learn { justify-self:center; text-align:center; width:min(760px,100%); }
+#learnicon { height:min(48vh,440px); }
+#say { font-size:56px; margin:6px 0; }
+#saymore { font-size:22px; color:var(--soft); }
+#learn .bar { max-width:360px; margin:16px auto; }
+#learn:not(.do):not(.still) .bar { visibility:hidden; }
+#step { display:flex; gap:10px; justify-content:center; }
+#step i { width:14px; height:14px; border-radius:50%; background:var(--line); }
+#step i.done { background:var(--accent); }
+#step i.missed { background:none; border:3px solid var(--line); }
+.bar { height:12px; background:var(--line); border-radius:6px; overflow:hidden; margin-top:18px; }
+.bar i { display:block; height:100%; width:0; background:var(--accent); }
+
+#choices, #readychoices { display:grid; gap:12px; margin:20px 0; }
+#choices button, #readychoices button { text-align:left; display:flex; justify-content:space-between; align-items:center; gap:14px; border-radius:18px; }
+#choices button { font-size:28px; font-weight:700; padding:19px 26px; }
+#choices small { font-size:17px; font-weight:500; opacity:.8; text-align:right; }
+#choices:has(:nth-child(6)) { grid-template-columns:1fr 1fr; }
+#choices:has(:nth-child(6)) button { font-size:20px; padding:12px 18px; }
+#readychoices { grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+#readychoices button { font-size:20px; padding:15px 20px; }
+#choices button.at, #readychoices button.at { background:var(--accent); color:#fff; }
+.scanline { font-size:17px; }
+#counts { display:flex; gap:56px; margin:22px 0; }
+#counts div { display:grid; }
+#counts b { font-size:92px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+#counts .ours b { color:var(--accent); }
+#provetext { font-size:23px; line-height:1.5; min-height:6em; max-width:32em; }
+#asktitle { font-size:72px; margin:0; }
+#askhow { font-size:28px; margin:0; }
+#asknote { min-height:1.6em; margin:6px 0 0; font-size:20px; color:var(--accent); font-weight:600; }
+#practice.resting #asktitle, #practice.resting #askhow { opacity:.55; }
+
+/* The controller, in the window and over a game: one card for each movement, and Nod doing it. */
+.pad { display:flex; gap:14px; justify-content:center; align-items:stretch; }
+.btn, .stick { position:relative; width:150px; border-radius:22px; overflow:hidden; background:var(--card); color:var(--ink); }
+.btn { padding:8px 8px 13px; display:grid; justify-items:center; align-content:center; text-align:center; }
+.btn > * { position:relative; }
+.btn .fill { position:absolute; inset:auto 0 0 0; height:0; background:var(--mint); }
+.btn .icon { width:104px; height:104px; }
+.btn b { font-size:24px; font-weight:800; line-height:1.1; }
+.btn .how { font-size:15px; line-height:1.3; }
+.btn.down, .btn.down .fill { background:var(--accent); }
+.btn.down { color:#fff; }
+.btn.asked { outline:5px solid var(--accent); }
+.btn.latched .how::after { content:", stays on"; }
+.stick { min-height:132px; }
+.stick .zone { position:absolute; inset:calc(50% - 38px) calc(50% - 26px) auto; height:52px; border-radius:50%; background:var(--mint); }
+.stick .knob { position:absolute; left:calc(50% - 15px); top:calc(50% - 27px); width:30px; height:30px; border-radius:50%; background:var(--accent); }
+.stick span { position:absolute; inset:auto 0 10px; text-align:center; font-size:15px; }
+#practice .pad, #ready .pad { justify-content:flex-start; margin:22px 0 26px; flex-wrap:wrap; }
+.over { background:transparent; min-height:0; height:100vh; justify-content:flex-end; align-items:center; padding-bottom:8px; overflow:hidden; }
+.over #note { background:var(--card); font-size:18px; padding:4px 16px; border-radius:10px; margin:0 0 10px; }
+
+/* Playing: the game fills the window. Under it: Nod, you, and the controller. */
+.playing { height:100vh; overflow:hidden; }
+.playing header, .playing footer, .playing #hint, .playing #stage .panel { display:none; }
+.playing main { padding:0; min-height:0; }
+.playing #stage { display:contents; }
+.playing .seen { position:fixed; left:10px; bottom:8px; z-index:2; display:flex; align-items:end; gap:4px; }
+.playing #nodlive { width:112px; height:100px; }
+.playing #video { width:120px; }
+#play { display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:100vh; }
+#bar { display:flex; align-items:center; gap:10px; padding:8px 12px; }
+#bar button { padding:7px 14px; font-size:15px; border-radius:11px; }
+#go { display:flex; gap:8px; width:26%; margin-left:auto; }
+#url { flex:1; min-width:0; font:inherit; font-size:15px; padding:6px 12px; border:0; border-radius:11px; background:#fff; color:var(--ink); }
+#mode { margin:0; display:flex; align-items:center; gap:12px; font-size:18px; }
+#mode b { background:var(--accent); color:#fff; padding:4px 16px; border-radius:11px; font-size:20px; font-weight:800; }
+#play.pointing #mode b { background:#fff; color:var(--accent); }
+#view { display:grid; place-items:center; background:#fff; }
+#viewnote { font-size:26px; max-width:26em; text-align:center; }
+#strip { display:flex; align-items:center; gap:18px; padding:8px 14px 8px 264px; min-height:112px; }
+#playnote { margin:0; font-size:18px; line-height:1.3; flex:1; min-width:9em; }
+#playnote.bad { color:#a32100; font-weight:600; }
+#strip .pad { gap:10px; justify-content:flex-start; }
+#strip .btn { width:auto; min-width:150px; grid-template-columns:72px auto; grid-template-rows:auto auto; column-gap:4px; justify-items:start; text-align:left; padding:6px 16px 6px 6px; border-radius:18px; }
+#strip .btn .icon { width:72px; height:72px; grid-row:1 / 3; }
+#strip .btn b { align-self:end; font-size:22px; }
+#strip .btn .how { align-self:start; }
+#strip .stick { min-height:0; height:84px; width:160px; border-radius:18px; }
+#strip .stick .zone { inset:18px auto auto 16px; width:68px; height:48px; }
+#strip .stick .knob { left:35px; top:27px; }
+#strip .stick span { inset:0 12px 0 auto; width:56px; display:grid; place-items:center; line-height:1.15; }
+@media (max-width:1100px) { #strip .btn { min-width:0; } #strip .btn .icon { width:44px; height:44px; } #hello h2 { font-size:64px; } }
+
+/* Presage, whose reading of the face all of this stands on. */
+#powered { background:var(--accent); color:#fff; border-radius:20px; padding:18px 24px 16px; align-self:end; }
+#setup.form { grid-template-rows:auto auto; }
+#setup.form #nodhome { height:min(50vh,480px); }
+#setup.form #keyform { grid-area:1 / 2 / 3; }
+#powered span { font-size:15px; font-weight:600; opacity:.85; }
+#powered b { display:block; font-size:34px; font-weight:800; line-height:1.1; letter-spacing:-.015em; }
+#powered p { font-size:16px; line-height:1.35; margin-top:8px; }
+#keyline { display:flex; justify-content:space-between; }
+#keyline a { color:var(--accent); font-weight:600; }
+.quit { font-size:15px; padding:7px 16px; border-radius:11px; }
+#bar button:hover, .quit:hover { background:var(--accent); color:#fff; }
+
+/* Trying the pointer. */
+#field { position:relative; height:min(52vh,440px); background:var(--card); border-radius:28px; margin-top:18px; overflow:hidden; }
+#spot { position:absolute; transform:translate(-50%,-50%); font-size:22px; font-weight:700; padding:22px 34px; background:var(--mint); pointer-events:none; }
+#spot.on { background:var(--accent); color:#fff; }
+#dart { position:absolute; left:0; top:0; pointer-events:none; }
+#dart path { fill:#e4572e; stroke:#fff; stroke-width:4; stroke-linejoin:round; }
+#aimcount { position:absolute; right:22px; bottom:16px; color:var(--soft); }
+#aimtext { font-size:22px; min-height:3em; margin:0; max-width:30em; }
+
+/* Whose it is. */
+h1 small, .name small { font-size:15px; font-weight:500; color:var(--soft); margin-left:6px; }
+.name { margin:0 8px 0 4px; font-size:20px; font-weight:800; white-space:nowrap; }
+#hello .made { font-size:20px; margin:26px 0 0; } .made b { color:var(--ink); font-weight:700; }
+#credits { border:0; border-radius:28px; padding:30px 36px; max-width:480px; background:var(--card); color:var(--ink); }
+#credits::backdrop { background:#1b3a3b66; }
+#credits h3 { font-size:34px; } #credits button { background:var(--accent); color:#fff; }
