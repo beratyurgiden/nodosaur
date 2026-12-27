@@ -33,8 +33,8 @@ const GAMES = [
     {
         id: 'hill', art: '🚗', name: 'Hill Climb Racing', url: 'https://poki.com/en/g/hill-climb-racing-lite', main: true, keysNeeded: 'eyebrows and head',
         buttons: [
-            { id: 'A', label: 'Gas', key: 'ArrowRight', move: 'brows', mode: 'switch' },
-            { id: 'B', label: 'Brake', key: 'ArrowLeft', move: 'left', mode: 'hold', stops: 'A' },   // braking lets go of the gas
+            { id: 'A', label: 'Gas', key: 'ArrowRight', move: 'brows', mode: 'switch', stops: 'B' },   // each stays on until the other one, or the same one again: nothing to hold
+            { id: 'B', label: 'Brake', key: 'ArrowLeft', move: 'left', mode: 'switch', stops: 'A' },
         ],
     },
     {

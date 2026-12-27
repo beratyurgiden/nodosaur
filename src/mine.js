@@ -12,7 +12,7 @@ const KINDS = {
         { id: 'A', label: 'Space', key: 'Space', move: 'brows', mode: 'tap' }, { id: 'U', label: 'Up', key: 'ArrowUp', move: 'up', mode: 'hold' },
         { id: 'D', label: 'Down', key: 'ArrowDown', move: 'down', mode: 'hold' }, ...arrows('hold')] },
     driving: { name: 'Driving', how: 'brows: gas on and off, head left: brake', art: '🚙', buttons: [
-        { id: 'A', label: 'Gas', key: 'ArrowRight', move: 'brows', mode: 'switch' }, { id: 'B', label: 'Brake', key: 'ArrowLeft', move: 'left', mode: 'hold', stops: 'A' }] },
+        { id: 'A', label: 'Gas', key: 'ArrowRight', move: 'brows', mode: 'switch', stops: 'B' }, { id: 'B', label: 'Brake', key: 'ArrowLeft', move: 'left', mode: 'switch', stops: 'A' }] },
     mouse: { name: 'Mouse', how: 'your head points, brows click', art: '🖱️', clicks: true, buttons: [] },
 };
 /** A web address, or ''. People leave the https:// out. */

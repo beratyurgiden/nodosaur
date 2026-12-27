@@ -145,3 +145,8 @@ test('chin hops in a row count, although the chin stays half up between them', (
     const s = [[1, face()]]; for (const top of [1.5, 1.9, 1.8, 2.4]) s.push([0.1, face({ nod: 0.5 - 0.08 * top })], [0.3, face({ nod: 0.5 - 0.16 * top })], [0.3, face({ nod: 0.42 })]);
     assert.equal(downs(play(new Pad(upCal(), HOP), s)).length, 4);
 });
+test('Hill Climb: gas and brake each stay on without holding, never both', () => {
+    const { GAMES } = require('../src/games'), pad = new Pad(cal(), GAMES.find((g) => g.id === 'hill').buttons), brow = [0.3, face({ brows: 0.6 })], turn = [0.3, face({ turn: 0.2 })], rest = [1, face()];
+    const ev = play(pad, [rest, brow, rest, turn, rest, brow, rest, brow, rest, turn, rest, turn, rest]).map((e) => `${e[0]}${e[1] ? '+' : '-'}`);
+    assert.deepEqual(ev, ['A+', 'A-', 'B+', 'B-', 'A+', 'A-', 'B+', 'B-']);
+});

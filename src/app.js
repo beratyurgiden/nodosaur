@@ -741,8 +741,9 @@ function live() {
         return drawFlat(performance.now() - lastSeen > 450 ? {} : (pointing ? pointer : pad).levels);
     }
     if (learning) { nod.into($('learnicon')); nod.to(learning.phase === 'do' ? MOVE[learning.move] : {}); return nod.step(0.5, still); }
-    if (practice || aim) return drawFlat(performance.now() - lastSeen > 450 ? {} : (practice || aim).pad.levels);
     const p = menu?.pad || practice?.pad || aim?.pad || proving?.ours;
+    // From the moment a game page is there it needs the graphics for itself; waiting for them would stop our window too.
+    if (practice || aim || loaded) return drawFlat(p && p.seen !== null && performance.now() - lastSeen < 450 ? p.levels : {});
     nod.into($('nodlive')); nod.mirror(p && p.seen !== null && performance.now() - lastSeen < 450 ? p.levels : {}); nod.step(0.8, true);
 }
 if (nod) setInterval(() => { const from = performance.now(); live(); drew = Math.max(drew, performance.now() - from); }, 83);   // twelve pictures a second, as in a hand-drawn film: lively, and light on the computer
