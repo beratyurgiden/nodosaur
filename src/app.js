@@ -608,6 +608,7 @@ function leaveGame() {
 function pause() { leaveGame(); openGame(); }
 
 desk.onGame((m) => {
+    if (m.kind === 'stall') return desk.beat(m.what);
     if (m.kind === 'typed') { if (source instanceof PretendFace) source.key(m.key, m.down); }
     else if (m.kind === 'pointer') { follow?.begin(m.x, m.y); placed = true; }
     else if (m.kind === 'loading') page.loading = m.on;
@@ -635,6 +636,7 @@ desk.onClosing(async () => { await stop(); desk.closed(); });
 let busy = [];
 // A line in the tuning log every so often, so that a session cut short still says how fast it was.
 setInterval(() => { if (mode === 'play') log('playing', { game: game.id, seconds: pad.seen - playFrom, pressed }); }, 30000);
+setInterval(() => desk.beat(), 1000);
 setInterval(async () => { if (source) { busy.push(await desk.load()); if (busy.length > 60) busy.shift(); } }, 5000);
 desk.onPause(() => { if (mode === 'play') pause(); });
 

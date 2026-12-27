@@ -42,6 +42,7 @@ class FaceCamera {
         if (!this.closed) this.camera.feed(port, (why) => this.onerror(`The camera pictures stopped: ${why}`));
     }
     _heard(m) {
+        this.heard = performance.now();
         if (m.kind === 'validation') this.onhint(QUIET.has(m.code) ? '' : m.hint);
         else if (m.kind === 'frame') { if (m.ok) this.sent++; else this.dropped++; }
         else if (m.kind === 'odd') this.odd = m.message;
@@ -69,6 +70,14 @@ class FaceCamera {
         if (this.closed) return this.camera.close();
         this.onhint('Finding your face. This can take half a minute.');
         await this._session();
+        this.watch = setInterval(() => this._watch(), 1000);
+    }
+    /** The SDK answers every frame. When it says nothing at all for a while, it hangs: start it again, keep playing. */
+    _watch() {
+        const now = performance.now(), quiet = now - (this.heard ?? now);
+        if (this.closed || quiet < (this.restarting ? 25000 : 6000) || document.hidden) return;
+        this.heard = now; window.desk.beat(`reading silent for ${Math.round(quiet)} ms, camera ${this.camera.track?.readyState}`);
+        if (this._mayGoOn()) this._again('quiet'); else this.onerror('Reading your face keeps stopping. Press the button to start again.');
     }
     _mayGoOn() {
         const now = performance.now();
@@ -79,17 +88,19 @@ class FaceCamera {
     async _again(offline = false) {
         if (this.restarting && !offline) return; this.restarting = true;
         this.onslow(this.state());
-        this.onhint(offline ? 'The internet dropped. Picking up again.' : 'The computer is busy. Making the picture lighter and picking up again.');
+        this.onhint(offline === 'quiet' ? 'Reading your face paused. Picking up again.' : offline ? 'The internet dropped. Picking up again.' : 'The computer is busy. Making the picture lighter and picking up again.');
         this.frames = []; this.camera.unfeed();
-        if (offline) await new Promise((r) => setTimeout(r, 2000 * this.stops.length));
-        try { if (!offline) this.camera.lighter(); if (!this.closed) await this._session(); } catch (e) { if (!this.closed) this.onerror(`Reading your face could not pick up again: ${e.message}`); }
+        if (offline === true) await new Promise((r) => setTimeout(r, 2000 * this.stops.length));
+        try {
+            if (this.camera.track?.readyState === 'ended' && !this.closed) { this.camera.close(); this.camera.stream = null; await this.camera.open(this.onstream, () => {}, () => this.closed); }
+            if (!offline) this.camera.lighter(); if (!this.closed) await this._session(); } catch (e) { if (!this.closed) this.onerror(`Reading your face could not pick up again: ${e.message}`); }
     }
     /** Numbers about speed, to see which part is slow. */
     state() { return { rate: this.rate, camera: this.camera.how, set: this.camera.set, cameraFps: this.camera.fps, light: this.camera.light, counts: this.camera.counts, trouble: this.camera.trouble || this.odd, sent: this.sent, dropped: this.dropped, stops: this.stops.length }; }
     /** Face readings a second, over the last two seconds or so. */
     get rate() { const f = this.frames; return f.length > 20 ? (f.length - 1) / (f.at(-1) - f[0]) : null; }
     async stop() {
-        this.closed = true;
+        this.closed = true; clearInterval(this.watch);
         await this.camera.close();
         await window.desk.stopReader();
     }

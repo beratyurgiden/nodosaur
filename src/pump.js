@@ -47,12 +47,17 @@ async function pack(frame, width) {
 
 self.onmessage = async ({ data: { frames, port, width } }) => {
     const reader = frames.getReader();
+    // Never more than two frames on their way: a computer that falls behind gets fewer pictures, not a queue that
+    // grows until everything stands still.
+    let away = 0, sentAt = 0; port.onmessage = () => { away = Math.max(0, away - 1); };
     for (;;) {
         const { done, value: frame } = await reader.read();
         if (done) break;
+        if (away >= 2 && performance.now() - sentAt < 3000) { frame.close(); continue; }
+        if (away >= 2) away = 0;
         try {
             const t = frame.timestamp, out = await pack(frame, width);
-            port.postMessage({ ...out, t });
+            port.postMessage({ ...out, t }); away++; sentAt = performance.now();
         } catch (e) { postMessage({ error: String(e) }); } finally { frame.close(); }
     }
     port.close();

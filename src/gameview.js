@@ -44,7 +44,14 @@ function createGameView(win, cursorFile, tell) {
     wc.on('did-stop-loading', () => tell({ kind: 'loading', on: false }));
     wc.on('did-navigate', (_e, url, code, text) => { tell({ kind: 'at', url }); if (code >= 400) tell({ kind: 'failed', text: `the site answered ${code}${text ? ` ${text}` : ''}` }); });
     wc.on('did-fail-load', (_e, code, text, _url, main) => { if (main && code !== -3) tell({ kind: 'failed', text }); });
-    wc.on('render-process-gone', () => tell({ kind: 'failed', text: 'the page stopped' }));
+    let again = 0;
+    wc.on('render-process-gone', (_e, d) => {
+        if (d?.reason === 'clean-exit') return;
+        tell({ kind: 'failed', text: 'the page stopped' }); tell({ kind: 'stall', what: `game page gone: ${d?.reason}` });
+        if (Date.now() - again > 60000) { again = Date.now(); setTimeout(() => { if (!wc.isDestroyed()) wc.reload(); }, 500); }
+    });
+    // A page that no longer answers gets one new start by itself; a player without hands can't press Reload.
+    wc.on('unresponsive', () => { tell({ kind: 'stall', what: 'game page does not answer' }); wc.forcefullyCrashRenderer(); });
 
     // The pointer lives in the whole window, so that it reaches our own buttons above the game too.
     let box = { x: 0, y: 0, width: 0, height: 0 }, at = { x: 0, y: 0 }, home = null, pointing = false, shown = false, edge = 0;
@@ -58,8 +65,18 @@ function createGameView(win, cursorFile, tell) {
         } catch (e) { counts.failed++; counts.trouble = e.message; return false; }
     }
     const mouse = (type, more = {}) => input('Input.dispatchMouseEvent', { type, x: at.x - box.x, y: at.y - box.y, button: 'none', ...more });
+    // One move at a time, always to where the pointer is by then. A busy page answers slowly, and moves that wait
+    // in line for it would hold up every click and key behind them.
+    let moving = false, moved = false;
+    async function hover() {
+        if (moving) { moved = true; return; }
+        moving = true;
+        do { moved = false; await Promise.race([mouse('mouseMoved', { button: down.has('Click') ? 'left' : 'none', buttons: down.has('Click') ? 1 : 0 }), new Promise((r) => setTimeout(r, 1000))]); } while (moved && shown && pointing);
+        moving = false;
+    }
+    let placed = '';
     const ours = (type, more = {}) => win.webContents.sendInputEvent({ type, x: Math.round(at.x), y: Math.round(at.y), ...more });
-    const place = () => cursor.setBounds({ x: Math.round(at.x) - 8, y: Math.round(at.y) - 6, width: SIZE, height: SIZE });
+    const place = () => { const x = Math.round(at.x) - 8, y = Math.round(at.y) - 6; if (placed === `${x} ${y}`) return false; placed = `${x} ${y}`; cursor.setBounds({ x, y, width: SIZE, height: SIZE }); return true; };
     const look = () => { view.setVisible(shown); cursor.setVisible(shown && pointing); if (pointing) place(); };
 
     return {
@@ -86,8 +103,7 @@ function createGameView(win, cursorFile, tell) {
             const was = inGame();
             at = { x: Math.max(box.x + 1, Math.min(box.x + box.width - 2, x)), y: Math.max(1, Math.min(box.y + box.height - 2, y)) };
             edge = y !== at.y ? edge + dt : 0;
-            place();
-            if (inGame()) { mouse('mouseMoved', { button: down.has('Click') ? 'left' : 'none', buttons: down.has('Click') ? 1 : 0 }); if (!was) ours('mouseLeave'); } else ours('mouseMove');
+            if (place()) { if (inGame()) { hover(); if (!was) ours('mouseLeave'); } else ours('mouseMove'); }
             if (edge > 0.8) input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x - box.x, y: Math.max(1, at.y - box.y), button: 'none', deltaX: 0, deltaY: (y - at.y) * 1.2 });
         },
         send(name, press) {

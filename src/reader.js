@@ -37,7 +37,8 @@ function createReader(getWindow, SDK = require('@smartspectra/node-sdk')) {
         now.useCustomInput(SDK.FrameTransform?.kNone ?? 0);
         now.start();
         const pair = new MessageChannelMain(); port = pair.port1; frame.told = false;
-        port.on('message', frame); port.start();
+        const own = port;
+        port.on('message', (m) => { try { frame(m); } finally { own.postMessage(1); } }); port.start();   // the answer lets the next frame come
         e.sender.postMessage('reader:port', null, [pair.port2]);
     });
     ipcMain.handle('reader:stop', (e) => { if (mine(e)) return end(); });

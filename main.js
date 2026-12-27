@@ -58,6 +58,14 @@ ipcMain.handle('load', () => {
     if (process.platform === 'win32') first();
     return { busy, cores: os.cpus().length, cpu: os.cpus()[0]?.model, ours: Object.fromEntries(app.getAppMetrics().map((m) => [`${m.type}${m.name ? ' ' + m.name : ''} ${m.pid}`, Math.round(m.cpu.percentCPUUsage * 10) / 10])) };
 });
+// If something ever stands still, a line about it helps to find out what. Only in the tuning folder, only times.
+const note = (what) => { const dir = process.env.NODOSAUR_TUNING; if (dir) fs.appendFile(path.join(dir, 'stalls.log'), `${new Date().toISOString()} ${what}\n`, () => {}); };
+let ticked = Date.now(), beat = 0;
+setInterval(() => {
+    const now = Date.now(); if (now - ticked > 1500) note(`main stood still for ${now - ticked - 500} ms`); ticked = now;
+    if (beat && now - beat > 5000) { note(`window silent for ${now - beat} ms, memory ${Math.round(process.memoryUsage().rss / 1e6)} MB`); beat = now; }
+}, 500);
+ipcMain.on('beat', (e, what) => { if (!fromMain(e)) return; beat = Date.now(); if (typeof what === 'string') note(what.slice(0, 300)); });
 ipcMain.handle('camera:free', (e) => (fromMain(e) ? endLeftovers(since) : 0));
 ipcMain.handle('keys:real', () => keys.real);
 
@@ -84,7 +92,7 @@ setInterval(() => {
     rest.x += speed.x * dt; rest.y += speed.y * dt;
     const dx = Math.trunc(rest.x), dy = Math.trunc(rest.y);
     if (dx || dy) { keys.move(dx, dy); rest.x -= dx; rest.y -= dy; }
-}, 8);
+}, 16);
 ipcMain.on('keys:let-go', () => { keys.releaseAll(); game?.releaseAll(); });
 ipcMain.on('pad', (e, state) => { if (fromMain(e) && overlay) overlay.webContents.send('pad', state); });
 ipcMain.handle('game:load', (e, url, start) => (fromMain(e) ? game.load(url, start) : ''));
@@ -115,6 +123,8 @@ function createWindows() {
     const web = { preload: path.join(__dirname, 'dist', 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
     win = new BrowserWindow({ width: 1180, height: 760, minWidth: 900, minHeight: 620, backgroundColor: '#f4f1e8', autoHideMenuBar: true, title: 'Nodosaur', webPreferences: web });
     guard(win);
+    note('started');
+    win.webContents.on('render-process-gone', (_e, d) => { note(`window gone: ${d.reason}`); if (win && d.reason !== 'clean-exit') { beat = 0; win.webContents.reload(); } });
     win.loadFile(path.join(__dirname, 'index.html'));
     game = createGameView(win, path.join(__dirname, 'cursor.html'), (m) => { if (win && !win.isDestroyed()) win.webContents.send('game', m); });
     // Keys typed while the page has the keyboard still reach the pretend face.
@@ -125,7 +135,7 @@ function createWindows() {
         if (closing) return;
         e.preventDefault(); closing = true;
         win.hide();   // gone for the player at once; the camera follows in a moment
-        keys.releaseAll();
+        keys.releaseAll(); beat = 0; note('closing');
         win.webContents.send('closing');
         const shut = () => win && win.close();
         ipcMain.once('closed', shut); setTimeout(shut, 2500);

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('desk', {
     stopReader: () => ipcRenderer.invoke('reader:stop'),
     onReader: (fn) => { heard = fn; },
     load: () => ipcRenderer.invoke('load'),
+    beat: (what) => ipcRenderer.send('beat', what),
     freeCamera: () => ipcRenderer.invoke('camera:free'),
     onClosing: (fn) => ipcRenderer.on('closing', () => fn()),
     closed: () => ipcRenderer.send('closed'),
