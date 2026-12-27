@@ -19,6 +19,9 @@ const GAMES = [
         ],
     },
     {
+        id: 'chess', art: '♞', name: 'Chess on Lichess', url: 'https://lichess.org/#ai', main: true, clicks: true, keysNeeded: 'the pointer, no clock', buttons: [],   // clicks: the pointer stays out, nothing else is needed
+    },
+    {
         id: 'monkey', art: '🍌', name: 'Monkey Mart', url: 'https://poki.com/en/g/monkey-mart', main: true, keysNeeded: 'head only',
         buttons: [
             { id: 'U', label: 'Up', key: 'ArrowUp', move: 'up', mode: 'hold' },
@@ -33,9 +36,6 @@ const GAMES = [
             { id: 'A', label: 'Gas', key: 'ArrowRight', move: 'brows', mode: 'switch' },
             { id: 'B', label: 'Brake', key: 'ArrowLeft', move: 'left', mode: 'hold', stops: 'A' },   // braking lets go of the gas
         ],
-    },
-    {
-        id: 'chess', art: '♞', name: 'Chess on Lichess', url: 'https://lichess.org/#ai', main: true, clicks: true, keysNeeded: 'the pointer, no clock', buttons: [],   // clicks: the pointer stays out, nothing else is needed
     },
     {
         id: 'gamepad', any: true, name: 'Arrow keys', keysNeeded: 'for any program',
