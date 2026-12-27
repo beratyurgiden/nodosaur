@@ -73,8 +73,8 @@ async function begin(src) {
     show('');
     src.onstream = (s) => {
         // The little picture of yourself gets its own small, slower copy: showing it should cost next to nothing.
-        const small = s.getVideoTracks()[0].clone(); small.applyConstraints({ width: 320, height: 180, frameRate: 12 }).catch(() => {});
-        $('video').srcObject = new MediaStream([small]); $('video').play().catch(() => {}); };
+        const small = s.getVideoTracks()[0].clone(); 
+        $('video').srcObject = new MediaStream([small]); sizePicture(); $('video').play().catch(() => {}); };
     src.onhint = (text) => { $('hint').textContent = text || ''; };
     src.onerror = (text) => stop(text);
     src.onslow = (now) => log('slow', now);
@@ -83,6 +83,13 @@ async function begin(src) {
     mode = 'waiting'; lastSeen = 0; trace = []; startedAt = performance.now(); warned = false;
     log('start');
     try { await src.start(); } catch (e) { stop(e.name === 'NotReadableError' ? 'Another program is using the camera. Close programs like Camera, Zoom or a browser call, then press the button again.' : `The camera could not start: ${e.message}`); }
+}
+
+/** You, big beside the game (Settings: "Your picture"). Only then does the picture get more pixels. */
+function sizePicture() {
+    const big = mode === 'play' && !outside && feel.camera === 'big';
+    document.body.classList.toggle('bigcam', big);
+    $('video').srcObject?.getVideoTracks()[0]?.applyConstraints(big ? { width: 640, height: 360, frameRate: 15 } : { width: 320, height: 180, frameRate: 12 }).catch(() => {});
 }
 
 async function stop(why = '') {
@@ -313,6 +320,7 @@ function openSettings(back) {
         { text: 'Pointer speed', small: feel.speed, go: turn('speed') },
         { text: 'Pointer smoothing', small: feel.calm, go: turn('calm') },
         { text: 'Pointer', small: NAMES[feel.steer], go: turn('steer') },
+        { text: 'Your picture', small: feel.camera, go: turn('camera') },
         { text: 'Try the pointer', go: () => { closeMenu(); startAim(again); } },
         ...(game && !game.clicks ? [{ text: 'Which movement does what', small: game.name, go: () => chooseMove(again) }] : []),
         { text: 'All back to normal', go: () => { Object.assign(feel, read('')); keepFeel(); again(); } },
@@ -520,7 +528,7 @@ function startPlaying(first) {
     if (outside) $('video').pause();   // nobody sees it behind the other program
     else {
         document.body.classList.add('playing'); $('play').hidden = false;
-        $('url').value = game.url || ''; loadGame(); showMode(); sizeView();
+        $('url').value = game.url || ''; sizePicture(); loadGame(); showMode(); sizeView();
         if (!game.url) $('url').focus();
     }
     desk.pointing(!outside && (pointing || !!game.pointer));
@@ -539,7 +547,11 @@ function showMode() {
     $('mode').querySelector('span').textContent = game.pointer ? 'Your head moves it.' : game.clicks ? 'Your head moves it, your eyebrows click.' : pointing ? 'Close your mouth, lean your head to move it, eyebrows click. Mouth again: play on.' : calls(game) ? 'Lost, or in a menu? Open your mouth for the pointer.' : 'Look away for the menu.';
     shapeNow = '';
 }
-function sizeView() { const r = $('view').getBoundingClientRect(); if (r.width) desk.gameBounds({ x: r.x, y: r.y, width: r.width, height: r.height }); }
+function sizeView() {
+    const r = $('view').getBoundingClientRect(); if (!r.width) return;
+    desk.gameBounds({ x: r.x, y: r.y, width: r.width, height: r.height });
+    document.body.style.setProperty('--top', `${r.y}px`); document.body.style.setProperty('--tall', `${r.height}px`);
+}
 new ResizeObserver(sizeView).observe($('view'));
 
 function send(events) {
@@ -605,7 +617,7 @@ function leaveGame() {
     log('play', { game: game.id, outside, seconds: pad.seen - playFrom, pressed });
     send(pad.release()); send(pointer.release()); desk.letGo(); desk.point(0, 0); desk.pointing(false); desk.play('');
     pad = pointer = null; mode = 'left';
-    document.body.classList.remove('playing'); $('play').hidden = true;
+    document.body.classList.remove('playing'); sizePicture(); $('play').hidden = true;
     $('video').play().catch(() => {});
 }
 function pause() { leaveGame(); openGame(); }

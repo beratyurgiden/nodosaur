@@ -111,6 +111,16 @@ button.link { background:none; padding:0; margin-right:18px; font-weight:500; te
 .playing .seen { position:fixed; left:10px; bottom:8px; z-index:2; display:flex; align-items:end; gap:4px; }
 .playing #nodlive { width:112px; height:100px; }
 .playing #video { width:120px; }
+/* You, big beside the game: camera on top, Nod doing the same under it. */
+@media (min-width:1000px) {
+  .playing.bigcam { --side:clamp(200px,20vw,340px); }
+  .playing.bigcam #view { margin-right:var(--side); }
+  .playing.bigcam #strip { padding-left:14px; }
+  .playing.bigcam .seen { left:auto; right:0; bottom:auto; top:var(--top); height:var(--tall); width:var(--side); padding:0 10px; box-sizing:border-box; flex-direction:column; align-items:stretch; justify-content:center; gap:12px; }
+  .playing.bigcam #video { width:100%; aspect-ratio:1/1; border-radius:20px; }
+  .playing.bigcam #nodlive { width:100%; height:34%; }
+  .playing.bigcam #nodlive img { max-height:none; }
+}
 #play { display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:100vh; }
 #bar { display:flex; align-items:center; gap:10px; padding:8px 12px; }
 #bar button { padding:7px 14px; font-size:15px; border-radius:11px; }
