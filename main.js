@@ -5,6 +5,7 @@ const path = require('path');
 const { app, BrowserWindow, globalShortcut, ipcMain, safeStorage, screen, session, shell } = require('electron');
 const { createReader } = require('./src/reader');
 const { endLeftovers } = require('./src/leftover');
+const { others } = require('./src/others');
 const { createKeys } = require('./src/keys');
 const { createGameView } = require('./src/gameview');
 
@@ -60,10 +61,11 @@ ipcMain.handle('load', () => {
 });
 // If something ever stands still, a line about it helps to find out what. Only in the tuning folder, only times.
 const note = (what) => { const dir = process.env.NODOSAUR_TUNING; if (dir) fs.appendFile(path.join(dir, 'stalls.log'), `${new Date().toISOString()} ${what}\n`, () => {}); };
-let ticked = Date.now(), beat = 0;
+let ticked = Date.now(), beat = 0, asked = 0;
+const look = () => { if (!process.env.NODOSAUR_TUNING || Date.now() - asked < 45000) return; asked = Date.now(); others().then(note); };
 setInterval(() => {
     const now = Date.now(); if (now - ticked > 1500) note(`main stood still for ${now - ticked - 500} ms`); ticked = now;
-    if (beat && now - beat > 5000) { note(`window silent for ${now - beat} ms, memory ${Math.round(process.memoryUsage().rss / 1e6)} MB`); beat = now; }
+    if (beat && now - beat > 5000) { note(`window silent for ${now - beat} ms, memory ${Math.round(process.memoryUsage().rss / 1e6)} MB`); beat = now; look(); }
 }, 500);
 ipcMain.on('beat', (e, what) => { if (!fromMain(e)) return; beat = Date.now(); if (typeof what === 'string') note(what.slice(0, 300)); });
 ipcMain.handle('camera:free', (e) => (fromMain(e) ? endLeftovers(since) : 0));
@@ -123,7 +125,9 @@ function createWindows() {
     const web = { preload: path.join(__dirname, 'dist', 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
     win = new BrowserWindow({ width: 1180, height: 760, minWidth: 900, minHeight: 620, backgroundColor: '#f4f1e8', autoHideMenuBar: true, title: 'Nodosaur', webPreferences: web });
     guard(win);
-    note('started');
+    note('started'); setTimeout(look, 50000);
+    // A copy that hung earlier has no window any more, but may still hold the camera and keep the computer busy.
+    endLeftovers(since).then((n) => { if (n) note(`older copies ended: ${n}`); });
     win.webContents.on('render-process-gone', (_e, d) => { note(`window gone: ${d.reason}`); if (win && d.reason !== 'clean-exit') { beat = 0; win.webContents.reload(); } });
     win.loadFile(path.join(__dirname, 'index.html'));
     game = createGameView(win, path.join(__dirname, 'cursor.html'), (m) => { if (win && !win.isDestroyed()) win.webContents.send('game', m); });

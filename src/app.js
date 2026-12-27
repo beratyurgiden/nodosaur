@@ -71,7 +71,10 @@ async function begin(src) {
     $('pretend').hidden = !(src instanceof PretendFace);
     $('hint').textContent = '';
     show('');
-    src.onstream = (s) => { $('video').srcObject = s; $('video').play().catch(() => {}); };
+    src.onstream = (s) => {
+        // The little picture of yourself gets its own small, slower copy: showing it should cost next to nothing.
+        const small = s.getVideoTracks()[0].clone(); small.applyConstraints({ width: 320, height: 180, frameRate: 12 }).catch(() => {});
+        $('video').srcObject = new MediaStream([small]); $('video').play().catch(() => {}); };
     src.onhint = (text) => { $('hint').textContent = text || ''; };
     src.onerror = (text) => stop(text);
     src.onslow = (now) => log('slow', now);
@@ -87,7 +90,7 @@ async function stop(why = '') {
     if (why) log('stopped', { why });
     const s = source; source = null;
     leaveGame(); mode = 'setup'; learning = menu = proving = practice = aim = cal = null;
-    $('video').srcObject = null;
+    $('video').srcObject?.getTracks().forEach((t) => t.stop()); $('video').srcObject = null;
     $('setup').hidden = false; $('stage').hidden = true; $('live').hidden = true; $('pretend').hidden = true;
     $('error').textContent = why; showForm(!!why); $('delay').textContent = '';
     await s.stop();
@@ -633,10 +636,11 @@ $('set').addEventListener('click', () => { if (mode === 'play') { pause(); openS
 $('about').addEventListener('click', () => $('credits').showModal());
 for (const b of document.querySelectorAll('.quit')) b.addEventListener('click', quit);
 desk.onClosing(async () => { await stop(); desk.closed(); });
-let busy = [];
+let busy = [], drew = 0;
 // A line in the tuning log every so often, so that a session cut short still says how fast it was.
 setInterval(() => { if (mode === 'play') log('playing', { game: game.id, seconds: pad.seen - playFrom, pressed }); }, 30000);
-setInterval(() => desk.beat(), 1000);
+let beatAt = performance.now();
+setInterval(() => { const now = performance.now(), late = now - beatAt - 1000; beatAt = now; desk.beat(late > 1500 ? `window back after ${Math.round(late)} ms, was at ${mode}, longest drawing ${Math.round(drew)} ms` : undefined); drew = 0; }, 1000);
 setInterval(async () => { if (source) { busy.push(await desk.load()); if (busy.length > 60) busy.shift(); } }, 5000);
 desk.onPause(() => { if (mode === 'play') pause(); });
 
@@ -707,13 +711,21 @@ $('backhome').addEventListener('click', () => showForm(false));
 // Nod: on the first page he plays, while learning he does the movement you are asked for (and nothing while
 // you rest), and otherwise he mirrors you, so you can see what the app sees. Without 3D the app works as before.
 let nod = null;
+// Beside a game and with the pointer there is no 3D at all, only his pictures: the computer has enough to do then.
+const flat = {}; let flatNow = '';
+function drawFlat(levels) {
+    const { brows = 0, mouth = 0, left = 0, right = 0, up = 0, down = 0 } = levels, way = Object.entries({ left, right, up, down }).reduce((a, b) => (b[1] > a[1] ? b : a));
+    const turned = way[1] > 0.55 ? way[0] : '', name = mouth > 0.55 ? (turned ? `open-${turned}` : 'mouth') : turned || (brows > 0.55 ? 'brows' : 'rest');
+    const img = flat[name] ||= Object.assign(new Image(), { src: `pictures/${name}.png`, alt: 'Nod' }), host = $('nodlive');
+    if (flatNow !== name || img.parentNode !== host) { flatNow = name; host.replaceChildren(img); }
+}
 try { nod = new Nod(); } catch (e) { console.warn('Nod could not be drawn:', e.message); }
 const HOME = ['brows', 'left', 'mouth', 'right'], still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The mouse, wherever his face is not busy with yours: he looks at it, and minds being clicked.
 let mouse = { x: 0, y: 0, at: -Infinity };
 addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY, at: performance.now() }; });
 if (nod) nod.canvas.addEventListener('click', (e) => { if (!$('setup').hidden || mode === 'menu') nod.poke(e.clientX, e.clientY); });
-if (nod) setInterval(() => {
+function live() {
     if (document.hidden) return;
     if (!$('setup').hidden) {
         nod.into($('nodhome'), 'whole');
@@ -726,13 +738,14 @@ if (nod) setInterval(() => {
     nod.dotted = false;
     if (mode === 'play') {   // the game comes first
         if (outside) return;
-        nod.into($('nodlive')); nod.mirror(performance.now() - lastSeen > 450 ? {} : (pointing ? pointer : pad).levels);
-        return nod.step(0.8, true);
+        return drawFlat(performance.now() - lastSeen > 450 ? {} : (pointing ? pointer : pad).levels);
     }
     if (learning) { nod.into($('learnicon')); nod.to(learning.phase === 'do' ? MOVE[learning.move] : {}); return nod.step(0.5, still); }
+    if (practice || aim) return drawFlat(performance.now() - lastSeen > 450 ? {} : (practice || aim).pad.levels);
     const p = menu?.pad || practice?.pad || aim?.pad || proving?.ours;
-    nod.into($('nodlive')); nod.mirror(p && p.seen !== null && performance.now() - lastSeen < 450 ? p.levels : {}); nod.step(0.8, still);
-}, 83);   // twelve pictures a second, as in a hand-drawn film: lively, and light on the computer
+    nod.into($('nodlive')); nod.mirror(p && p.seen !== null && performance.now() - lastSeen < 450 ? p.levels : {}); nod.step(0.8, true);
+}
+if (nod) setInterval(() => { const from = performance.now(); live(); drew = Math.max(drew, performance.now() - from); }, 83);   // twelve pictures a second, as in a hand-drawn film: lively, and light on the computer
 
 desk.loadKey().then((k) => { if (k) { $('key').value = k; $('remember').checked = true; $('forget').hidden = false; } });
 $('keyform').addEventListener('submit', async (e) => {

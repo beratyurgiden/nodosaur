@@ -5,6 +5,7 @@ const code = `import { Nod, SHOW } from ${JSON.stringify(path.resolve('src/nod.m
 const out = {}, box = document.createElement('div'); document.body.append(box); const nod = new Nod();
 const shot = (name, pose, view, w, h) => { box.style.cssText = 'width:' + w + 'px;height:' + h + 'px'; nod.into(box, view); Object.assign(nod.now, { b: 0, m: 0, t: 0, n: 0 }, pose); nod.want = { ...nod.now }; nod.blink = 1e9; nod.last = ''; nod.step(1, true); out[name] = nod.canvas.toDataURL('image/png'); };
 for (const [name, pose] of Object.entries(SHOW)) shot(name, pose, 'head', 200, 200);
+shot('rest', {}, 'head', 200, 200);
 shot('nod', {}, 'whole', 900, 860); window.out = out;`;
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 app.whenReady().then(async () => {
