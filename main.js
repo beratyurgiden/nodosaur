@@ -146,7 +146,7 @@ function createWindows() {
     let closing = false;
     win.on('close', (e) => {
         if (closing) return;
-        e.preventDefault(); closing = true;
+        e.preventDefault(); closing = true; playing = false;   // the pointer's clock must not reach for a page that is going away
         win.hide();   // gone for the player at once; the camera follows in a moment
         keys.releaseAll(); beat = 0; note('closing');
         win.webContents.send('closing');
