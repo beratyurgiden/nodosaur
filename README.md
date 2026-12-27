@@ -13,7 +13,9 @@ It does not come with a game. It plays the ones people already play: open Crossy
 | Mouth open | calls the pointer, or a key | back to playing |
 | Look away for a moment | the menu | the menu |
 
-The pointer goes where your head goes, like a mouse in the hand, and stands still while the face clicks. Lost? Open your mouth and the pointer is back where you last clicked, which is usually "play again". It also reaches the app's own buttons, Close among them. You try it on three buttons before your first game. The app's own menus need no hands either: turn your head to a button and raise your eyebrows. Under Settings you choose how light each movement may be, what it presses, and the pointer's speed and smoothing; every change works at once. Starting the app and pasting a new link do take a hand, for now.
+The pointer goes where your head goes, like a mouse in the hand, and stands still while the face clicks. Lost? Open your mouth and the pointer is back where you last clicked, which is usually "play again". It also reaches the app's own buttons, Close among them. You try it on three buttons before your first game. The app's own menus need no hands either: one turn of the head goes one button further, and eyebrows that stay up fill a circle that chooses it. Lower them early and nothing happens. The mouse and the arrow keys work there too. Under Settings you choose how light each movement may be, what it presses, and the pointer's speed and smoothing; every change works at once. Starting the app and pasting a new link do take a hand, for now.
+
+"Add your own game" takes any link, a name and a kind: steps, walking, driving or mouse. That gives it a first set of movements, and it stays in the menu until you change or delete it. The games that came with the app can get another link as well. Some sites refuse to open inside another program; for those, More has "Play another program instead", which sends the keys to your own browser (Windows only).
 
 Others solved parts of this before, and it shows here. In [a York University study](https://www.yorku.ca/mack/hcii2017.html), moving the pointer with the head's position missed 7.6% of targets and with its angle 25.7%. This one uses the position. Following the head directly is also how [Project Gameface](https://github.com/google/project-gameface) and [Enable Viacam](https://github.com/cmauri/eviacam) work. The steadying is the [1€ filter](https://gery.casiez.net/1euro/) by Casiez, Roussel and Vogel.
 
@@ -46,7 +48,7 @@ The game window should also work on macOS and Linux, but that has not been tried
 ## Good to know
 
 - Presage counts measuring time. The camera goes off by itself after a minute without a face, and the bottom line shows how long has been measured.
-- If the computer is too busy, the SDK ends the session. Presage advises against restarting without asking. That would need a hand, so this app picks up again by itself, at most five times in ten minutes, and says so before the camera comes on.
+- If the computer is too busy or the internet drops, the SDK ends the session. Presage advises against restarting without asking. That would need a hand, so this app picks up again by itself, at most five times in ten minutes, and says so before the camera comes on.
 - One movement is one press. There is no autoplay and no turbo. Don't use it where a game's rules forbid other input devices.
 - The games belong to their makers and open as their own web pages, ads included. This project is not connected to them.
 - It is for play. It is not a medical device and says nothing about your health.
@@ -55,7 +57,7 @@ What happens to your data is in [TERMS.md](TERMS.md).
 
 ## Inside
 
-`camera.js` and `pump.js` take small frames off the webcam in a worker, `reader.js` hands them to SmartSpectra in the main process, `face.js` turns 478 points into a few movements, `gestures.js` decides what is a press, `follow.js` moves the pointer with the head (`glide.js` is the other way of steering, under Settings), `feel.js` keeps the settings, and `gameview.js` gives it all to the game.
+`camera.js` and `pump.js` take small frames off the webcam in a worker, `reader.js` hands them to SmartSpectra in the main process, `face.js` turns 478 points into a few movements, `gestures.js` decides what is a press, `follow.js` moves the pointer with the head (`glide.js` is the other way of steering, under Settings), `feel.js` keeps the settings, `mine.js` the player's own games, and `gameview.js` gives it all to the game.
 
 Nod, the T-Rex who copies your face, is drawn live with three.js from the shapes in `nod.mjs`; `electron pictures.js` makes the small pictures on the buttons. The lettering is Figtree (`fonts/OFL.txt`).
 
