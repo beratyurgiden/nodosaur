@@ -58,7 +58,8 @@ function calibrate(rest, tries) {
     if (out.brows) for (const [id, reps] of Object.entries(tries)) {
         if (!MOVES[id].head || !out[id].clear) continue;
         const { zero, reach } = out[id], far = reps.flat().filter((f) => MOVES[id].of(f) - zero > reach * 0.7);
-        out[id].lifts = Math.max(0, Math.min(out.brows.reach * 0.6, median(far.map((f) => MOVES.brows.of(f))) - out.brows.zero)) || 0;
+        // For each full lean: people learn it with turns two or three times as big as a game asks for.
+        out[id].lifts = Math.max(0, Math.min(out.brows.reach * 0.6, median(far.map((f) => (MOVES.brows.of(f) - out.brows.zero) / ((MOVES[id].of(f) - zero) / reach))))) || 0;
     }
     // A head turns both ways. If one side was not caught, start from the size of the other; the practice
     // before a game then fits it. No direction is ever left dead.
@@ -165,7 +166,7 @@ class Pad {
         let lifted = 0;
         for (const id in this.cal) {
             const c = this.cal[id];
-            if (c.lifts && c.reach > 0) lifted += c.lifts * Math.min(1.6, Math.max(0, (MOVES[id].of(f) - c.zero) / c.reach));
+            if (c.lifts && c.reach > 0) lifted += c.lifts * Math.min(3, Math.max(0, (MOVES[id].of(f) - c.zero) / c.reach));
         }
         for (const id of Object.keys(this.cal)) {
             const c = this.cal[id];
@@ -184,11 +185,11 @@ class Pad {
             let level = this.levels[id] || 0;
             if (MOVES[id].open) level = this.levels[id] = this.shifted ? this.levels[MOVES[id].open] || 0 : 0;
             else if (this.shifted && MOVES[id].head) level = 0;
-            const tap = this.filter && b.mode === 'tap' && !MOVES[id].lips, quick = tap && !MOVES[id].head;
+            const tap = this.filter && b.mode === 'tap' && !MOVES[id].lips, back = MOVES[id].head ? 0.5 : 0.6;
             if (was) this.top[id] = Math.max(this.top[id] || 0, level); else this.low[id] = Math.min(this.low[id] ?? 0, level);
             // Quick repeats: nobody brings a face all the way back between two hops.
-            const over = was && (level < OFF || (quick && level < this.top[id] * 0.6));
-            if (!was && level >= ON && !(quick && level < this.low[id] + AGAIN)) {
+            const over = was && (level < OFF || (tap && level < this.top[id] * back));
+            if (!was && level >= ON && !(tap && level < this.low[id] + AGAIN * Math.max(1, this.low[id] > 0 ? this.top[id] || 1 : 1))) {
                 if (this.since[id] == null) this.since[id] = t;
                 const wait = !this.filter ? 0 : b.wait ?? (MOVES[id].lips ? 0.12 : 0);
                 if (t - this.since[id] < wait) continue;
@@ -235,9 +236,11 @@ class Pad {
      */
     _keepUp(id, t) {
         const need = this.need[id] ?? 1, level = this.levels[id] * need, c = this.cal[id];
+        if (level > 0.3 && ['left', 'right', 'up', 'down'].some((k) => (this.levels[k] || 0) > 0.4)) this.leaned = true;
         if (level > 0.3) { this.peak[id] = Math.max(this.peak[id] || 0, level); return; }
-        const peak = this.peak[id]; if (!peak || level > 0.2) return;
-        this.peak[id] = 0;
+        const peak = this.peak[id], leaned = this.leaned; if (!peak || level > 0.2) return;
+        this.peak[id] = 0; this.leaned = false;
+        if (leaned) return;      // brows that stirred with the head say nothing about how they are raised
         if (t < this.talkUntil || t < this.laughUntil) return;
         if (peak < ON * need) {
             const m = (this.missed[id] || []).filter((x) => t - x.t < 8); m.push({ t, peak }); this.missed[id] = m;

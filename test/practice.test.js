@@ -10,9 +10,9 @@ function run(answer, max = 120) {
     return { P, got, t };
 }
 const right = (size) => (P) => ({ brows: { brows: 0.5 + 0.1 * size }, left: { turn: 0.2 * size }, right: { turn: -0.2 * size } })[P.ask.move];
-test('every button is asked twice and hit', () => { const { got, t } = run(right(1)); assert.deepEqual(got, Array(6).fill('hit')); assert.ok(t < 15, t); });
+test('every button is asked once and hit', () => { const { got, t } = run(right(1)); assert.deepEqual(got, Array(3).fill('hit')); assert.ok(t < 15, t); });
 test('movements that are too small are met halfway, and the game keeps that', () => {
-    const { P, got } = run(right(0.45)); assert.equal(got.filter((x) => x === 'hit').length, 6); assert.ok(P.result().brows.reach < cal.brows.reach); assert.equal(P.hard.size, 0);
+    const { P, got } = run(right(0.45)); assert.equal(got.filter((x) => x === 'hit').length, 3); assert.ok(P.result().brows.reach < cal.brows.reach); assert.equal(P.hard.size, 0);
 });
 test('the wrong movement is named, not counted', () => { const { P, got } = run((P) => (P.ask.move === 'left' ? { turn: -0.2 } : right(1)(P))); assert.ok(got.includes('other')); assert.ok(P.hard.has('left')); });
 test('a player who does nothing still gets to the game', () => assert.ok(run(() => ({})).P.done));

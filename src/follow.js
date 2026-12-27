@@ -2,7 +2,7 @@
 // The pointer that goes where the head goes, like a mouse in the hand: the way Project Gameface, Enable
 // Viacam and Apple's "relative to head" do it. Where the head was when the pointer was called is where the
 // pointer starts; the same head position always means the same place on the screen.
-const REACH = { slow: 0.44, normal: 0.32, fast: 0.23 };     // head travel for half a window, in eye distances
+const REACH = { slow: 1.05, normal: 0.75, fast: 0.5 };     // head travel for half a window, in eye distances
 const CUTOFF = { light: 2.2, normal: 1.3, strong: 0.7 };    // Hz: how calm a head at rest is made
 const BETA = 9, SPEED_HZ = 1;                               // and how quickly that lets go once it moves
 const REWIND_S = 0.18, EASE_S = 0.12;

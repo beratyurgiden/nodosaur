@@ -4,11 +4,11 @@
 // a movement is measured from the moment it is really seen, not from the moment it was asked for.
 const { MOVES } = require('./gestures');
 
-const REPS = 2, STILL_S = 2.5, PAUSE_S = 2.5, TRY_S = 5, HOLD_S = 0.45, GOT_S = 0.9, RETURN_S = 2.5;
+const REPS = 2, STILL_S = 1.8, PAUSE_S = 1.4, TRY_S = 5, HOLD_S = 0.4, GOT_S = 0.6, RETURN_S = 1.4;
 // The least that counts as having moved, in the units of face.js. Far above what a resting face does.
 const LEAST = { brows: 0.03, mouth: 0.08, smile: 0.05, left: 0.1, right: 0.1, up: 0.045, down: 0.045, tiltL: 0.06, tiltR: 0.06, browL: 0.025, browR: 0.025, lipsL: 0.035, lipsR: 0.035 };
 const TURNED = 0.12;      // a head turned this far makes a resting brow look raised
-const CALM_S = 0.7;       // how long a face has to be steady to count as resting
+const CALM_S = 0.5;       // how long a face has to be steady to count as resting
 const middle = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1] ?? 0; };
 
 /** One face that stands for many. */
@@ -92,8 +92,8 @@ class Lesson {
         const id = this.move, reps = this.tries[id];
         // Two tries that hardly resemble each other: take a third, and let the middle one count.
         const size = reps.map((r) => middle(r.faces.map(MOVES[id].of)) - MOVES[id].of(r.base));
-        const alike = Math.max(...size) < Math.min(...size) * 2;
-        if (reps.length > REPS || (reps.length === REPS && alike)) this._next();
+        const alike = Math.max(...size) < Math.min(...size) * 2, enough = MOVES[id].head ? 1 : REPS;   // a head turn is far bigger than is asked for later, so once will do
+        if (reps.length > REPS || (reps.length >= enough && alike)) this._next();
         this._to(this.done ? 'end' : 'do', TRY_S, t);
         return true;
     }

@@ -42,7 +42,7 @@ function createGameView(win, cursorFile, tell) {
     wc.on('will-redirect', (e) => { if (e.isMainFrame) only(e); });
     wc.on('did-start-loading', () => tell({ kind: 'loading', on: true }));
     wc.on('did-stop-loading', () => tell({ kind: 'loading', on: false }));
-    wc.on('did-navigate', (_e, url) => tell({ kind: 'at', url }));
+    wc.on('did-navigate', (_e, url, code, text) => { tell({ kind: 'at', url }); if (code >= 400) tell({ kind: 'failed', text: `the site answered ${code}${text ? ` ${text}` : ''}` }); });
     wc.on('did-fail-load', (_e, code, text, _url, main) => { if (main && code !== -3) tell({ kind: 'failed', text }); });
     wc.on('render-process-gone', () => tell({ kind: 'failed', text: 'the page stopped' }));
 

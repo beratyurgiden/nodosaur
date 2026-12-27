@@ -44,7 +44,7 @@
   <section id="stage" hidden>
     <div class="seen"><video id="video" muted playsinline></video><div id="nodlive" title="Nod does what the app sees you do"></div><p id="hint" role="status"></p></div>
     <div id="learn" class="panel" hidden>
-      <div id="learnicon"></div><h2 id="say" role="status"></h2><p id="saymore"></p><div id="step" role="img"></div><div class="bar"><i id="learnbar"></i></div>
+      <p id="seen"><i></i><span>I see you</span></p><div id="learnicon"></div><h2 id="say" role="status"></h2><p id="saymore"></p><div id="step" role="img"></div><div class="bar"><i id="learnbar"></i></div>
     </div>
     <div id="menu" class="panel" hidden>
       <h2 id="menutitle"></h2><p id="menunote"></p><div id="choices"></div><p class="small scanline">The highlight moves by itself. <b>Raise your eyebrows</b> to choose.</p>
@@ -52,6 +52,11 @@
     <div id="ready" class="panel" hidden>
       <h2 id="gametitle"></h2><div id="pad" class="pad"></div>
       <div id="readychoices"></div><p class="small scanline">The highlight moves by itself. <b>Raise your eyebrows</b> to choose.</p>
+    </div>
+    <div id="add" class="panel" hidden>
+      <h2 id="addtitle"></h2>
+      <div class="fields"><label>Link<input id="addurl" autocomplete="off" spellcheck="false" placeholder="Paste the link of any browser game"></label><label>Name<input id="addname" autocomplete="off" maxlength="40" placeholder="What you call it"></label></div>
+      <p id="addnote" role="alert"></p><div id="addchoices"></div><p class="small scanline"></p>
     </div>
     <div id="practice" class="panel" hidden>
       <p class="small">Practice for <span id="practicename"></span></p><h2 id="asktitle" role="status"></h2><p id="askhow"></p><p id="asknote" role="status"></p>
@@ -73,7 +78,7 @@
       <p class="name">Nodosaur <small>by Berat Yurgiden</small></p>
       <p id="mode" role="status"><b></b><span></span></p>
       <form id="go"><input id="url" aria-label="Game link" placeholder="Paste the link of any game here" autocomplete="off" spellcheck="false"><button type="submit">Open</button></form>
-      <button id="reload" type="button">Reload</button><button id="set" type="button">Settings</button><button id="leave" type="button">Menu</button><button class="quit" type="button">Close</button>
+      <button id="others" type="button">Other games</button><button id="reload" type="button">Reload</button><button id="set" type="button">Settings</button><button id="leave" type="button">Menu</button><button class="quit" type="button">Close</button>
     </div>
     <div id="view"><p id="viewnote"></p></div>
     <div id="strip"><div id="playpad" class="pad"></div><p id="playnote" role="status"></p></div>

@@ -162,3 +162,36 @@ h1 small, .name small { font-size:15px; font-weight:500; color:var(--soft); marg
 #credits { border:0; border-radius:28px; padding:30px 36px; max-width:480px; background:var(--card); color:var(--ink); }
 #credits::backdrop { background:#1b3a3b66; }
 #credits h3 { font-size:34px; } #credits button { background:var(--accent); color:#fff; }
+
+#seen { display:inline-flex; align-items:center; gap:10px; margin:0; padding:6px 18px; border-radius:99px; background:var(--mint); font-weight:700; }
+#seen i { width:12px; height:12px; border-radius:50%; background:var(--accent); }
+#seen.gone { background:var(--card); } #seen.gone i { background:#d64a2e; }
+
+/* In the practice only the movement that is asked for is on the screen: every card looks like something to do. */
+#practicepad { justify-content:center; min-height:170px; }
+#practicepad .btn:not(.asked) { display:none; }
+#practicepad .btn.asked { zoom:1.5; }
+
+/* Picking a game: big cards, so that one turn of the head is one card, and no doubt which one it is. */
+#menu.games #choices { grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+#menu.games #choices button { flex-direction:column; justify-content:flex-start; text-align:center; font-size:22px; line-height:1.15; padding:16px 10px 14px; gap:12px; min-height:196px; border-radius:26px; transition:transform .12s; }
+#menu.games #choices small { font-size:15px; text-align:center; }
+#menu.games .art, #addchoices .art { font-style:normal; font-size:52px; line-height:84px; width:84px; height:84px; font-family:"Segoe UI Emoji","Noto Color Emoji",sans-serif; }
+#choices button.at, #readychoices button.at { box-shadow:0 0 0 5px var(--ground), 0 0 0 10px #ff8468; }
+#menu.games #choices button.at { transform:scale(1.06); }
+
+/* Raised brows fill the circle; when it is full, that is the choice. */
+.ring { --r:26px; flex:none; width:var(--r); height:var(--r); border-radius:50%; visibility:hidden; background:conic-gradient(#ff8468 var(--fill, 0%), rgba(255,255,255,.35) 0); -webkit-mask:radial-gradient(closest-side, transparent 62%, #000 66%); }
+.at > .ring { visibility:visible; }
+#choices button, #readychoices button, #addchoices button { position:relative; }
+#choices button > span, #readychoices button > span { margin-right:auto; }
+#choices .pictured > span, #addchoices .pictured > span { margin:0; }
+#menu.games .ring, #addchoices .pictured .ring { --r:104px; position:absolute; top:6px; left:50%; margin-left:-52px; -webkit-mask:radial-gradient(closest-side, transparent 80%, #000 82%); }
+#add .fields { display:grid; grid-template-columns:1.6fr 1fr; gap:14px; } #add .fields:has([hidden]) { grid-template-columns:1fr; }
+#add label { font-weight:700; } #add input { display:block; width:100%; margin-top:6px; font:inherit; font-weight:500; padding:13px 16px; border:2px solid var(--line); border-radius:14px; background:#fff; color:inherit; }
+#addnote { color:#a32100; font-weight:600; min-height:1.4em; margin:8px 0; }
+#addchoices { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+#addchoices button { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:700; padding:16px; border-radius:20px; }
+#addchoices .pictured { flex-direction:column; text-align:center; padding:14px 10px; } #addchoices small { font-size:14px; font-weight:500; opacity:.8; }
+#addchoices .chosen { box-shadow:inset 0 0 0 4px var(--accent); }
+#addchoices button.at { background:var(--accent); color:#fff; box-shadow:0 0 0 5px var(--ground), 0 0 0 10px #ff8468; }

@@ -140,3 +140,8 @@ test('braking lets go of a gas that was switched on', () => {
     const ev = play(pad, [[1, face()], [0.3, face({ brows: 0.6 })], [0.6, face()], [0.4, face({ turn: 0.2 })], [0.4, face()]]).map((e) => `${e[0]} ${e[1] ? 'down' : 'up'}`);
     assert.deepEqual(ev, ['gas down', 'gas up', 'brake down', 'brake up']);
 });
+
+test('chin hops in a row count, although the chin stays half up between them', () => {
+    const s = [[1, face()]]; for (const top of [1.5, 1.9, 1.8, 2.4]) s.push([0.1, face({ nod: 0.5 - 0.08 * top })], [0.3, face({ nod: 0.5 - 0.16 * top })], [0.3, face({ nod: 0.42 })]);
+    assert.equal(downs(play(new Pad(upCal(), HOP), s)).length, 4);
+});

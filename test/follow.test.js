@@ -11,11 +11,11 @@ test('a head held still holds the pointer still', () => {
     assert.ok(Math.max(...xs) - Math.min(...xs) < 3, `${Math.max(...xs) - Math.min(...xs)}`);
 });
 test('the same head position is the same place, and back again', () => {
-    const p = run(at(new Follow()), [[1, 0, 0], [1, 15, 5], [1.5, 0, 0]]);
+    const p = run(at(new Follow()), [[1, 0, 0], [1, 30, 10], [1.5, 0, 0]]);
     assert.ok(p[55].x > 1000 && p[55].y > 450); assert.ok(Math.hypot(p.at(-1).x - 750, p.at(-1).y - 400) < 12, `${p.at(-1).x},${p.at(-1).y}`);
 });
 test('it arrives within a quarter of a second', () => {
-    const p = run(at(new Follow()), [[1, 0, 0], [2, 18, 0]]), end = p.at(-1).x - 750;
+    const p = run(at(new Follow()), [[1, 0, 0], [2, 36, 0]]), end = p.at(-1).x - 750;
     assert.ok(p[37].x - 750 > end * 0.85, `${(p[37].x - 750) / end}`);
 });
 test('a click keeps the place the pointer had before the face began to move', () => {
@@ -23,7 +23,7 @@ test('a click keeps the place the pointer had before the face began to move', ()
     assert.ok(Math.abs(p[36].y - 400) < 15, `${p[36].y}`); assert.ok(Math.abs(p.at(-1).y - 400) < 12);
 });
 test('at the edge, turning back is felt at once', () => {
-    const p = run(at(new Follow()), [[1, 0, 0], [1, 80, 0], [0.3, 72, 0]]);
+    const p = run(at(new Follow()), [[1, 0, 0], [1, 120, 0], [0.3, 104, 0]]);
     assert.ok(p[55].x > 1490); assert.ok(p.at(-1).x < 1420, `${p.at(-1).x}`);
 });
 test('brows that rise fast are a click; brows that look raised in a turned head are not', () => {

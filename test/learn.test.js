@@ -17,10 +17,10 @@ function run(list, who, max = 90) {
 }
 const good = (L, s) => (L.phase === 'do' && s > 0.6 ? DO[L.move] : L.phase === 'got' && s < 0.6 ? DO[L.move] : {});
 
-test('someone who follows the screen is learned, two tries each, in good time', () => {
+test('someone who follows the screen is learned, face movements twice and head turns once, in good time', () => {
     const { log, t, cal } = run(['brows', 'mouth', 'left', 'right'], good);
-    assert.equal(log.filter((x) => x.startsWith('got')).length, 8);
-    assert.ok(Object.values(cal).every((c) => c.clear)); assert.ok(Math.abs(cal.brows.reach - 0.1) < 0.01); assert.ok(t < 35, t);
+    assert.equal(log.filter((x) => x.startsWith('got')).length, 6);
+    assert.ok(Object.values(cal).every((c) => c.clear)); assert.ok(Math.abs(cal.brows.reach - 0.1) < 0.01); assert.ok(t < 25, t);
 });
 test('moving early or during a rest is not measured', () => {
     const { cal, log } = run(['brows', 'mouth'], (L, s) => (L.phase === 'back' && s > 0.3 && s < 0.9 ? { mouth: 0.6 } : good(L, s)));

@@ -1,13 +1,12 @@
 'use strict';
-// Before a game: every button of it, twice, with nothing at stake. A movement that does not get
+// Before a game: every button of it once, with nothing at stake. A movement that does not get
 // through is made easier on the spot, so whatever works here works in the game.
 const { Pad } = require('./gestures');
-const TIMES = 2, PATIENCE_S = 5, EASIER = 0.75, CHANCES = 3, GAP_S = 0.5;
+const TIMES = 1, PATIENCE_S = 5, EASIER = 0.75, CHANCES = 3, GAP_S = 0.35;
 
 class Practice {
     constructor(cal, buttons, need = {}) {
         this.cal = structuredClone(cal);
-        // Each once, then each again: one more look at the whole controller.
         this.asks = Array.from({ length: TIMES }, () => buttons).flat();
         // Here everything is one press; holding and switching belong to the game.
         this.buttons = buttons.map((b) => ({ ...b, key: null, mode: 'tap' }));   // no key: two movements for one key are asked one by one

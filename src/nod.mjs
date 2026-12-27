@@ -215,7 +215,7 @@ function stage(canvas) {
 const STILL = { b: 0, m: 0, t: 0, n: 0 };
 /** What each movement looks like on him. */
 const SHOW = { brows: { b: 1 }, mouth: { m: 1 }, left: { t: -1 }, right: { t: 1 }, up: { n: -1 }, down: { n: 1 }, lipsL: { m: 0.25 }, lipsR: { m: 0.25 }, tiltL: { t: -0.6 }, tiltR: { t: 0.6 }, browL: { b: 1 }, browR: { b: 1 }, 'open-left': { m: 1, t: -1 }, 'open-right': { m: 1, t: 1 }, 'open-up': { m: 1, n: -1 }, 'open-down': { m: 1, n: 1 } };
-const VIEWS = { whole: { from: [0, 2.8, 9.6], to: [0.0, 1.16, 0], turn: -0.3, lean: 0.1 }, head: { from: [0, 2.1, 7.0], to: [0, 1.82, 0], turn: -0.28, lean: 0 } };
+const VIEWS = { whole: { from: [0, 2.8, 9.6], to: [0.0, 1.16, 0], turn: -0.06, lean: 0.1 }, head: { from: [0, 2.1, 7.0], to: [0, 1.82, 0], turn: 0, lean: 0 } };
 
 // What he does when he is clicked: seconds, and his pose at each share of that time.
 const wave = (k, n) => Math.sin(k * Math.PI * 2 * n), hill = (k) => Math.sin(Math.min(1, k) * Math.PI);

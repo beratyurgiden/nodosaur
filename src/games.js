@@ -10,7 +10,7 @@
 
 const GAMES = [
     {
-        id: 'crossy', name: 'Crossy Road', url: 'https://poki.com/en/g/crossy-road', main: true, straight: true, keysNeeded: 'head and eyebrows',   // straight: its first screen starts with a hop, no click needed
+        id: 'crossy', art: '🐔', name: 'Crossy Road', url: 'https://poki.com/en/g/crossy-road', main: true, straight: true, keysNeeded: 'head and eyebrows',   // straight: its first screen starts with a hop, no click needed
         buttons: [
             { id: 'A', label: 'Hop', key: 'ArrowUp', move: 'brows', mode: 'tap' },
             { id: 'U', label: 'Hop', key: 'ArrowUp', move: 'up', mode: 'tap' },   // either one, or both at once
@@ -19,7 +19,7 @@ const GAMES = [
         ],
     },
     {
-        id: 'monkey', name: 'Monkey Mart', url: 'https://poki.com/en/g/monkey-mart', main: true, keysNeeded: 'head only',
+        id: 'monkey', art: '🍌', name: 'Monkey Mart', url: 'https://poki.com/en/g/monkey-mart', main: true, keysNeeded: 'head only',
         buttons: [
             { id: 'U', label: 'Up', key: 'ArrowUp', move: 'up', mode: 'hold' },
             { id: 'D', label: 'Down', key: 'ArrowDown', move: 'down', mode: 'hold' },
@@ -28,17 +28,17 @@ const GAMES = [
         ],
     },
     {
-        id: 'hill', name: 'Hill Climb Racing', url: 'https://poki.com/en/g/hill-climb-racing-lite', main: true, keysNeeded: 'eyebrows and head',
+        id: 'hill', art: '🚗', name: 'Hill Climb Racing', url: 'https://poki.com/en/g/hill-climb-racing-lite', main: true, keysNeeded: 'eyebrows and head',
         buttons: [
             { id: 'A', label: 'Gas', key: 'ArrowRight', move: 'brows', mode: 'switch' },
             { id: 'B', label: 'Brake', key: 'ArrowLeft', move: 'left', mode: 'hold', stops: 'A' },   // braking lets go of the gas
         ],
     },
     {
-        id: 'chess', name: 'Chess on Lichess', url: 'https://lichess.org/#ai', main: true, clicks: true, keysNeeded: 'the pointer, no clock', buttons: [],   // clicks: the pointer stays out, nothing else is needed
+        id: 'chess', art: '♞', name: 'Chess on Lichess', url: 'https://lichess.org/#ai', main: true, clicks: true, keysNeeded: 'the pointer, no clock', buttons: [],   // clicks: the pointer stays out, nothing else is needed
     },
     {
-        id: 'gamepad', name: 'Your own game, arrow keys', keysNeeded: 'paste any link',
+        id: 'gamepad', any: true, name: 'Arrow keys', keysNeeded: 'for any program',
         buttons: [
             { id: 'A', label: 'Space', key: 'Space', move: 'brows', mode: 'tap' },
             { id: 'U', label: 'Up', key: 'ArrowUp', move: 'up', mode: 'hold' },
@@ -48,7 +48,7 @@ const GAMES = [
         ],
     },
     {
-        id: 'wasd', name: 'Your own game, W A S D', keysNeeded: 'paste any link',
+        id: 'wasd', any: true, name: 'W A S D', keysNeeded: 'for any program',
         buttons: [
             { id: 'A', label: 'Space', key: 'Space', move: 'brows', mode: 'tap' },
             { id: 'U', label: 'Up', key: 'W', move: 'up', mode: 'hold' },
@@ -58,7 +58,7 @@ const GAMES = [
         ],
     },
     {
-        id: 'mouse', name: 'Your own game, mouse only', keysNeeded: 'paste any link', pointer: true,
+        id: 'mouse', any: true, name: 'Mouse only', keysNeeded: 'for any program', pointer: true,
         buttons: [
             { id: 'B', label: 'Click', key: 'Click', move: 'mouth', mode: 'hold' },
             { id: 'A', label: 'Space', key: 'Space', move: 'brows', mode: 'tap' },

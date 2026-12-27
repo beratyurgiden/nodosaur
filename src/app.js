@@ -7,6 +7,7 @@ const { Lesson } = require('./learn');
 const { Practice } = require('./practice');
 const { GAMES, KEYS, keyName } = require('./games');
 const { withChanges, keyFrom } = require('./saved');
+const { KINDS, link, readMine, asGame } = require('./mine');
 const { buildPad, drawPad } = require('./padview');
 const { FaceCamera, PretendFace } = require('./source');
 const { Nod, SHOW: MOVE } = require('./nod.mjs');
@@ -41,7 +42,7 @@ function beep(hz = 660, ms = 110) {
     o.start(); o.stop(audio.currentTime + ms / 1000);
 }
 function show(which) {
-    for (const id of ['learn', 'menu', 'ready', 'practice', 'aim', 'prove']) $(id).hidden = id !== which;
+    for (const id of ['learn', 'menu', 'ready', 'add', 'practice', 'aim', 'prove']) $(id).hidden = id !== which;
 }
 const lean = (p) => ({ x: (p.levels.right || 0) - (p.levels.left || 0), y: (p.levels.down || 0) - (p.levels.up || 0) });
 // The mouth calls the pointer wherever the game has no other use for it.
@@ -55,7 +56,10 @@ const store = {
     get: (id) => { try { return JSON.parse(localStorage.getItem(`game:${id}`)) || {}; } catch { return {}; } },
     set: (id, v) => localStorage.setItem(`game:${id}`, JSON.stringify(v)),
 };
-const fresh = (id) => withChanges(GAMES.find((g) => g.id === id), store.get(id));
+let mine = readMine(localStorage.getItem('mygames'));
+const keepMine = () => localStorage.setItem('mygames', JSON.stringify(mine));
+const allGames = () => [...GAMES, ...mine.map(asGame)];
+const fresh = (id) => withChanges(allGames().find((g) => g.id === id), store.get(id));
 const picture = (p) => ({ lean: lean(p), buttons: Object.fromEntries(p.buttons.map((b) => [b.id, { level: p.levels[b.move] || 0, down: p.held.has(b.id), mode: b.mode }])) });
 
 // ---------- camera on and off
@@ -98,7 +102,7 @@ function onface(t, f) {
     if (mode === 'waiting') { $('hint').textContent = ''; if (known) { ({ cal, unclear } = structuredClone(known)); chooseGame(); } else { cal = null; startLearning(t); } }
     else if (mode === 'extra') startLearning(t, EXTRA);
     else if (mode === 'learning') learn(t, f);
-    else if (mode === 'menu') { const picked = menu.pad.update(t, f).some((e) => e.down); if (picked) menu.pick(); else menu.lead(t, f); if (menu) { showReady(menu.pad); if (menu.settings) showBars(); } }
+    else if (mode === 'menu') { if (menu.read(t, menu.pad.update(t, f).filter((e) => e.down).map((e) => e.id))) menu.pick(); if (menu) { showReady(menu.pad); if (menu.settings) showBars(); } }
     else if (mode === 'practice') practise(t, f);
     else if (mode === 'aim') aiming(t, f);
     else if (mode === 'play') play(t, f);
@@ -109,6 +113,7 @@ function onface(t, f) {
 setInterval(() => {
     if (!source) return;
     const now = performance.now(), gone = now - lastSeen > 450;
+    $('seen').classList.toggle('gone', gone); $('seen').lastElementChild.textContent = gone ? 'Looking for your face' : 'I see you';
     if (gone && mode === 'play' && pad.seen !== null) {
         send(pad.idle(pad.seen + 1)); send(pointer.idle(pointer.seen === null ? 0 : pointer.seen + 1)); awaySince = null; desk.point(0, 0);
         draw(source.restarting ? 'The computer is busy. Back in a moment.' : 'I can’t see your face. Look at the screen and it goes on by itself.', true);
@@ -189,14 +194,35 @@ function finishLearning() {
     chooseGame();
 }
 
-// ---------- menus: the highlight goes where the head goes, a raised brow picks
+// ---------- menus: one turn of the head is one button further, a raised brow picks
+
+const HOLD_S = { short: 0.5, normal: 0.8, long: 1.3 };   // how long raised brows take to choose something in a menu
+const WAYS = ['left', 'right', 'up', 'down'], BACK = { left: 'right', right: 'left', up: 'down', down: 'up' };
+/** The button next to this one on that side; at the end of a row, the row after it. -1: there is none. */
+function step(els, at, way) {
+    const mid = els.map((e) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }), me = mid[at];
+    const side = way === 'left' || way === 'right', sign = way === 'left' || way === 'up' ? -1 : 1;
+    let best = -1, least = Infinity;
+    mid.forEach((m, i) => {
+        const on = (side ? m.x - me.x : m.y - me.y) * sign, off = Math.abs(side ? m.y - me.y : m.x - me.x);
+        if (on < 8 || (side && off > 20)) return;
+        if (on + off * 2 < least) { least = on + off * 2; best = i; }
+    });
+    return best < 0 && side && els[at + sign] ? at + sign : best;
+}
+addEventListener('keydown', (e) => {
+    if (mode !== 'menu' || !menu || $('menutitle').textContent.endsWith('press a key') || e.target.tagName === 'INPUT' || (source instanceof PretendFace && !e.isTrusted)) return;
+    const way = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+    if (way) { e.preventDefault(); menu.go(step(menu.els, menu.at(), way)); } else if (e.key === 'Enter') { e.preventDefault(); menu.pick(); }
+});
 
 function scan(root, items, from = 0) {
     clearInterval(menu?.timer);
     let at = Math.min(from, items.length - 1);
-    const els = items.map(({ text, small, go, bar }) => {
+    const els = items.map(({ text, small, go, bar, art }) => {
         const b = document.createElement('button'), s = document.createElement('small');
-        b.append(text); if (small) { s.textContent = small; b.append(s); }
+        if (art) { const a = document.createElement('i'); a.className = 'art'; a.textContent = art; b.append(a); b.classList.add('pictured'); }
+        const w = document.createElement('span'), c = document.createElement('i'); c.className = 'ring'; w.append(text); b.append(c, w); if (small) { s.textContent = small; b.append(s); }
         if (bar) b.dataset.bar = bar;
         b.addEventListener('click', () => { at = els.indexOf(b); go(); });
         return b;
@@ -207,35 +233,49 @@ function scan(root, items, from = 0) {
     const mark = () => els.forEach((e, i) => e.classList.toggle('at', i === at));
     const timer = walks ? setInterval(() => { at = (at + 1) % els.length; mark(); }, SCAN_MS) : 0;
     mark();
-    let led = null;
-    const pad = newPad([{ id: 'pick', move: 'brows', mode: 'tap', still: 2.4 }]);
+    const go = (to) => { if (to >= 0 && to !== at) { at = to; mark(); beep(520, 30); } };
+    const pad = newPad([{ id: 'pick', move: 'brows', mode: 'tap', still: 2.4 }, ...(walks ? [] : WAYS.map((move) => ({ id: move, move, mode: 'tap' })))]);
+    let was = { at: 0, t: -1, way: '' }, again = 0, fill = null;
+    const ring = (x) => els[at].style.setProperty('--fill', `${Math.round(x * 100)}%`);
     menu = {
         timer, at: () => at, pad, pick: () => { beep(740, 80); els[at].click(); },
-        /** The button nearest to where the head points is the one, so nothing has to be hit exactly. */
-        lead(t, f) {
-            if (walks || !Number.isFinite(f.px)) return;
-            const mid = (e) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, b }; };
-            if (!led) { led = { follow: new Follow({ ...feel, speed: 'fast' }), hands: new Busy() }; const m = mid(els[at]); led.follow.begin(m.x, m.y); }
-            const all = els.map(mid), pads = all.map((m) => m.b);
-            const room = { left: Math.min(...pads.map((b) => b.left)), right: Math.max(...pads.map((b) => b.right)), top: Math.min(...pads.map((b) => b.top)), bottom: Math.max(...pads.map((b) => b.bottom)), width: innerWidth };
-            const p = led.follow.step(t, f, led.hands.step(t, pad.levels), room);
-            const far = all.map(({ b }) => Math.hypot(Math.max(b.left - p.x, 0, p.x - b.right), Math.max(b.top - p.y, 0, p.y - b.bottom)));
-            const best = far.indexOf(Math.min(...far));
-            if (best !== at && far[best] < far[at] - 10) { at = best; mark(); }
+        /** One reading: a step to another button, or raised brows that fill the circle. True when it is full. */
+        read(t, downs) {
+            if (downs.includes('pick')) {
+                // Brows take the chin up with them, so a step made by that start of a raise is undone.
+                if (t - was.t < 0.35 && (was.way === 'up' || was.way === 'down')) go(was.at);
+                fill = t;
+            }
+            if (fill !== null) {
+                // Letting go early is changing your mind.
+                if ((pad.levels.brows || 0) < 0.35) { fill = null; ring(0); return false; }
+                const full = Math.min(1, (t - fill) / HOLD_S[feel.hold]); ring(full);
+                if (full < 1) return false;
+                fill = null; ring(0); return true;
+            }
+            let way = downs.find((d) => WAYS.includes(d));
+            // On the way back a head easily swings past the middle; that is not a step the other way.
+            if (way && way === BACK[was.way] && t - was.t < 0.6) way = null;
+            // Kept there, it goes on step by step.
+            if (!way) { const on = WAYS.find((w) => pad.active[w]); if (on && on === was.way && t - was.t > 0.9 && t - again > 0.7) { way = on; again = t; } else return false; } else { was = { at, t, way }; again = t; }
+            go(step(els, at, way));
+            return false;
         },
+        go, els,
     };
+    els.forEach((e, i) => e.addEventListener('mousemove', () => go(i)));
     // A brow that is still up from the last choice must not make the next one.
-    menu.pad.active.brows = true;
-    root.parentElement.querySelector('.scanline').innerHTML = walks ? 'The highlight moves by itself. <b>Raise your eyebrows</b> to choose.' : '<b>Turn your head</b> to a button, <b>raise your eyebrows</b> to choose.';
+    for (const b of pad.buttons) pad.active[b.move] = true;
+    root.parentElement.querySelector('.scanline').innerHTML = walks ? 'The highlight moves by itself. <b>Raise your eyebrows</b> to choose.' : '<b>Turn your head</b>: one button further. <b>Raise your eyebrows and keep them up</b> until the circle is full: choose. The mouse and the arrow keys work too.';
     mode = 'menu';
 }
 const closeMenu = () => { clearInterval(menu?.timer); menu = null; };
 
 function chooseGame(all = false) {
-    show('menu'); practice = null;
+    show('menu'); practice = null; $('menu').classList.toggle('games', !all);
     $('menutitle').textContent = 'Pick a game';
     $('menunote').textContent = unclear.length ? `Hard to see on you right now: ${unclear.map((m) => MOVES[m].short.toLowerCase()).join(', ')}. The practice will help with those.` : '';
-    const games = GAMES.filter((g) => !!g.main !== all && !(outside && g.clicks)).map((g) => ({ text: g.name, small: g.keysNeeded, go: () => pickGame(g.id) }));
+    const games = allGames().filter((g) => !!g.main !== all && !(outside && g.clicks) && (outside || !g.any)).map((g) => ({ text: g.name, small: g.keysNeeded, art: g.art, go: () => pickGame(g.id) }));
     scan($('choices'), all ? [...games,
         { text: 'Test it: talk, laugh, press', small: 'how many presses are real', go: startProof },
         { text: 'Look for more movements', small: 'up to six more buttons', go: () => { closeMenu(); mode = 'extra'; } },
@@ -246,7 +286,7 @@ function chooseGame(all = false) {
         { text: 'Turn the camera off', go: () => { closeMenu(); stop(); } },
         { text: 'Close Nodosaur', go: quit },
         { text: 'Back', go: () => chooseGame() },
-    ] : [...games, { text: 'More', small: 'other games, the talking test', go: () => chooseGame(true) }]);
+    ] : [...games, { text: 'Add your own game', small: 'any link', art: '＋', go: () => openAdd() }, { text: 'More', small: 'settings, other games, the test', art: '⋯', go: () => chooseGame(true) }]);
 }
 
 /** Closing is always one step, and it takes the camera with it. */
@@ -256,7 +296,7 @@ const quit = () => window.close();
 
 const GROUPS = [['brows', 'Eyebrows'], ['mouth', 'Mouth'], ['left', 'Head left'], ['right', 'Head right'], ['up', 'Chin up'], ['down', 'Chin down']];
 function openSettings(back) {
-    show('menu');
+    show('menu'); $('menu').classList.remove('games');
     $('menutitle').textContent = 'Settings';
     $('menunote').textContent = 'Try a movement now: its bar fills, and at the line it counts. Light needs less of it.';
     const again = () => openSettings(back), next = (list, now) => list[(list.indexOf(now) + 1) % list.length];
@@ -264,6 +304,7 @@ function openSettings(back) {
     const at = menu?.settings ? menu.at() : 0;
     scan($('choices'), [
         ...GROUPS.filter(([m]) => cal[m]).map(([m, text]) => ({ text, small: STEPS[stepOf(feel, m)].name, bar: m, go: () => { feel.need[m] = STEPS[(stepOf(feel, m) + 1) % STEPS.length].need; keepFeel(); again(); } })),
+        { text: 'Hold to choose', small: `${HOLD_S[feel.hold]} seconds`, go: turn('hold') },
         { text: 'Pointer speed', small: feel.speed, go: turn('speed') },
         { text: 'Pointer smoothing', small: feel.calm, go: turn('calm') },
         { text: 'Pointer', small: NAMES[feel.steer], go: turn('steer') },
@@ -301,18 +342,52 @@ function openGame() {
     scan($('readychoices'), [
         { text: 'Keep playing', go: () => startPlaying(false) },
         ...(outside || game.pointer || game.clicks ? [] : [{ text: 'Use the pointer', go: () => startPlaying(true) }]),
+        { text: 'Another game', go: () => chooseGame() },
         { text: 'Settings', small: 'lighter movements, the pointer', go: () => openSettings(openGame) },
         ...(game.clicks ? [] : [{ text: 'Change the keys', go: () => chooseMove() }]),
         { text: 'Practise again', go: () => { closeMenu(); if (game.clicks) startAim(openGame); else startPractice(); } },
-        { text: 'Another game', go: () => chooseGame() },
+        { text: 'Link and name', small: game.mine ? 'change or delete' : 'another link', go: () => openAdd(game) },
         { text: 'Close Nodosaur', small: 'the camera goes off', go: quit },
     ]);
+}
+
+// ---------- the player's own games
+
+/** A new game, or another link, name or kind for one that is there. The games that came with the app only change their link. */
+function openAdd(old = null) {
+    show('add');
+    const own = !old || !!old.mine; let kind = old?.kind || 'steps';
+    $('addtitle').textContent = old ? old.name : 'Add your own game';
+    $('addname').value = own ? old?.name || '' : ''; $('addname').parentElement.hidden = !own; $('addurl').value = old?.url || ''; $('addnote').textContent = '';
+    const leave = () => { if (old) { game = fresh(old.id); openGame(); } else chooseGame(); };
+    const keep = () => {
+        const url = link($('addurl').value);
+        if (!url) { $('addnote').textContent = 'That is not a link I can open. Copy it from the address bar of your browser.'; $('addurl').focus(); return; }
+        if (!own) { store.set(old.id, { ...store.get(old.id), url }); return leave(); }
+        const name = $('addname').value.trim().slice(0, 40) || new URL(url).hostname.replace(/^www\./, '');
+        if (!old) { const id = `my-${Date.now()}`; mine.push({ id, name, url, kind }); keepMine(); return pickGame(id); }
+        const it = mine.find((g) => g.id === old.id); if (it.kind !== kind) { store.set(old.id, {}); practised.delete(old.id); }
+        Object.assign(it, { name, url, kind }); store.set(old.id, { ...store.get(old.id), url: '' }); keepMine(); leave();
+    };
+    const choices = (at) => {
+        scan($('addchoices'), [
+            ...(own ? Object.entries(KINDS).map(([id, k], i) => ({ text: k.name, small: k.how, art: k.art, go: () => { kind = id; choices(i); } })) : []),
+            { text: old ? 'Save' : 'Save and play', go: keep },
+            ...(old?.mine ? [{ text: 'Delete this game', go: () => { mine = mine.filter((g) => g.id !== old.id); keepMine(); localStorage.removeItem(`game:${old.id}`); game = null; chooseGame(); } }] : []),
+            ...(!own ? [{ text: 'The link it came with', go: () => { store.set(old.id, { ...store.get(old.id), url: '' }); leave(); } }] : []),
+            { text: 'Back', go: leave },
+        ], at);
+        if (own) Object.keys(KINDS).forEach((id, i) => $('addchoices').children[i].classList.toggle('chosen', id === kind));
+    };
+    choices(own ? 4 : 0);
+    $('addurl').onkeydown = $('addname').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); keep(); } };
+    if (!old) $('addurl').focus();
 }
 
 // ---------- which movement presses which key: pick the movement, then press the key
 
 function chooseMove(back = openGame) {
-    show('menu');
+    show('menu'); $('menu').classList.remove('games');
     $('menutitle').textContent = `Keys for ${game.name}`;
     $('menunote').textContent = 'Pick a movement to change what it presses. Kept for this game.';
     const moves = Object.keys(MOVES).filter((m) => !MOVES[m].open && cal[m] && !(game.pointer && MOVES[m].head));
@@ -534,7 +609,7 @@ desk.onGame((m) => {
     else if (m.kind === 'pointer') { follow?.begin(m.x, m.y); placed = true; }
     else if (m.kind === 'loading') page.loading = m.on;
     else if (m.kind === 'at') { page.note = ''; if (document.activeElement !== $('url')) $('url').value = m.url; }
-    else if (m.kind === 'failed') { page.note = `The page did not open (${m.text}). Check the link or press Reload.`; loaded = ''; }
+    else if (m.kind === 'failed') { page.note = `This page did not open here (${m.text}). Check the link, or open it in your browser and pick More, “Play another program instead”.`; loaded = ''; }
     else if (m.kind === 'popup') { note = 'That wanted to open another page. It stays closed.'; if (pad) noteUntil = (pad.seen ?? 0) + 3; }
 });
 // Any link can take the place of the one that came with a game; it is kept for that game. Empty brings the first one back.
@@ -549,6 +624,7 @@ $('go').addEventListener('submit', async (e) => {
 });
 $('reload').addEventListener('click', () => { page.note = ''; if (loaded) desk.reloadGame(); else loadGame(true); });
 $('leave').addEventListener('click', () => { if (mode === 'play') pause(); });
+$('others').addEventListener('click', () => { if (mode === 'play') { pause(); chooseGame(); } });
 $('set').addEventListener('click', () => { if (mode === 'play') { pause(); openSettings(openGame); } });
 $('about').addEventListener('click', () => $('credits').showModal());
 for (const b of document.querySelectorAll('.quit')) b.addEventListener('click', quit);
@@ -607,7 +683,7 @@ function prove(t, f) {
     const result = { date: new Date().toISOString(), simulated: source instanceof PretendFace, asked: 10, right: P.hits, other: P.wrong, medianSeconds: times[times.length >> 1] ?? null, talkSeconds: READ_S, plainFalse: plain, filteredFalse: filtered, readingsPerSecond: source.rate, camera: source.camera?.how ?? null };
     proving = null;
     log('test', result);
-    show('menu');
+    show('menu'); $('menu').classList.remove('games');
     $('menutitle').textContent = `${result.right} of 10 presses landed. ${filtered} pressed by accident.`;
     $('menunote').textContent = `While you talked and laughed for ${READ_S} seconds, the same movements without the filter would have pressed ${plain} times.${result.simulated ? ' These numbers come from the pretend face, not a person.' : ''}`;
     scan($('choices'), [
