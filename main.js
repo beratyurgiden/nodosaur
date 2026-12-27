@@ -70,9 +70,12 @@ ipcMain.on('keys:press', (e, name, down) => {
 // The face is read 30 times a second; the pointer glides between readings, and stops if they stop.
 let speed = { x: 0, y: 0, at: 0 }, rest = { x: 0, y: 0 };
 ipcMain.on('point', (e, x, y) => { if (fromMain(e) && Number.isFinite(x) && Number.isFinite(y)) speed = { x, y, at: Date.now() }; });
+let goal = null;
+ipcMain.on('point:to', (e, x, y, scroll) => { goal = fromMain(e) && [x, y, scroll].every(Number.isFinite) ? { x, y, scroll, at: Date.now() } : null; });
 let glided = Date.now();
 setInterval(() => {
     const now = Date.now(), dt = Math.min(0.05, (now - glided) / 1000); glided = now;
+    if (playing && !outside && goal && now - goal.at < 200) return game.toward(goal, dt);
     if (!playing || now - speed.at > 200 || (!speed.x && !speed.y)) { rest = { x: 0, y: 0 }; return; }
     if (!outside) return game.move(speed.x * dt, speed.y * dt, dt);
     rest.x += speed.x * dt; rest.y += speed.y * dt;

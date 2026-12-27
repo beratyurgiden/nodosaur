@@ -33,6 +33,9 @@ const ON = 0.55, OFF = 0.35;
 const WIDE_S = 0.3;         // no syllable keeps a mouth wide open this long
 const ECHO_S = 2;           // the SDK's talking signal stays on this long after a mouth has closed
 const LIPS_MOVE = 0.1;      // a mouth stiller than this, of a full opening, is not talking
+const SETTLE_S = 2;         // a head kept this still is resting there
+const AGAIN = 0.25;         // the next press of the same movement starts from wherever the last one eased to
+const SAME_S = 0.35;        // chin and brows often go up together: for the same key that is one press
 const TALK_TAIL_S = 0.9;    // speech has gaps; stay careful through them
 const FACE_LOST_S = 0.4;
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
@@ -71,15 +74,19 @@ class Pad {
      * @param {Array} buttons   { id, move, mode: 'tap' | 'hold' | 'switch', wait, still }: 'wait' is how long the
      *                          movement must last, 'still' asks for a head that is not leaning meanwhile
      * @param {boolean} filter  false gives the plain threshold version, for comparison
+     * @param {object} need     { move: share } what the player set: 1 as learned, less for a lighter movement
      */
-    constructor(cal, buttons, filter = true) {
+    constructor(cal, buttons, filter = true, need = {}) {
+        this.need = need;
         this.cal = structuredClone(cal);
         this.buttons = buttons;
+        this.taps = new Set(buttons.filter((b) => b.mode === 'tap' && MOVES[b.move].head).map((b) => b.move));
         this.shift = buttons.some((b) => MOVES[b.move].open);   // is an open mouth a Shift here?
         this.shifted = false; this.used = false; this.tapUp = null;
         this.filter = filter;
         this.levels = {};
         this.active = {};       // movement currently past its threshold
+        this.top = {}; this.low = {}; this.fired = {}; this.kept = {};
         this.since = {};
         this.held = new Set();  // buttons down right now
         this.presses = 0;
@@ -121,6 +128,20 @@ class Pad {
         else if (!(t < this.echoUntil) && this._lipsMove()) this.talkUntil = t + TALK_TAIL_S;
     }
 
+    /**
+     * A head that has settled somewhere else, sitting back for example, is not a movement that goes on for ever.
+     * Only up and down, which change with how you sit, and only where they are single presses.
+     */
+    _settle(id, x, t) {
+        const c = this.cal[id], k = this.kept[id], level = this.levels[id];
+        if (level < 0.3 || level > 1.5 || !k || Math.abs(x - k.x) > c.reach * 0.2) { this.kept[id] = { x, t }; return; }
+        if (t - k.t < SETTLE_S) return;
+        c.zero += x; this.kept[id] = null;
+        const back = this.cal[id === 'up' ? 'down' : 'up'];
+        if (back) back.zero -= x;
+        this.levels[id] = 0;
+    }
+
     _veto(id, t, still = false) {
         if (!this.filter) return '';
         const m = MOVES[id];
@@ -130,7 +151,7 @@ class Pad {
         // Brows go up by themselves when a mouth opens wide.
         if (id === 'brows' && (this.levels.mouth || 0) > 0.3) return 'mouth open';
         // A turned head is part of playing; only a much bigger turn is looking away.
-        const far = still ? 0.8 : 1.4;
+        const far = typeof still === 'number' ? still : still ? 0.8 : 1.4;
         if (!m.head && Math.max(...['left', 'right', 'up', 'down'].map((k) => this.levels[k] || 0)) > far) return 'looking away';
         return '';
     }
@@ -149,7 +170,8 @@ class Pad {
         for (const id of Object.keys(this.cal)) {
             const c = this.cal[id];
             const x = MOVES[id].of(f) - c.zero - (id === 'brows' ? lifted : 0);
-            this.levels[id] = c.reach > 0 ? Math.max(0, x / c.reach) : 0;
+            this.levels[id] = c.reach > 0 ? Math.max(0, x / c.reach) / (this.need[id] ?? 1) : 0;
+            if (this.filter && (id === 'up' || id === 'down') && this.taps.has(id)) this._settle(id, x, t);
             if (this.filter && !MOVES[id].head && !MOVES[id].tip) this._keepUp(id, t);
             // People settle and slouch: let the resting point follow, slowly, and only at rest.
             if (Math.abs(x) < Math.abs(c.reach) * 0.3) c.zero += x * Math.min(1, dt / 6);
@@ -162,18 +184,28 @@ class Pad {
             let level = this.levels[id] || 0;
             if (MOVES[id].open) level = this.levels[id] = this.shifted ? this.levels[MOVES[id].open] || 0 : 0;
             else if (this.shifted && MOVES[id].head) level = 0;
-            if (!was && level >= ON) {
+            const tap = this.filter && b.mode === 'tap' && !MOVES[id].lips, quick = tap && !MOVES[id].head;
+            if (was) this.top[id] = Math.max(this.top[id] || 0, level); else this.low[id] = Math.min(this.low[id] ?? 0, level);
+            // Quick repeats: nobody brings a face all the way back between two hops.
+            const over = was && (level < OFF || (quick && level < this.top[id] * 0.6));
+            if (!was && level >= ON && !(quick && level < this.low[id] + AGAIN)) {
                 if (this.since[id] == null) this.since[id] = t;
                 const wait = !this.filter ? 0 : b.wait ?? (MOVES[id].lips ? 0.12 : 0);
                 if (t - this.since[id] < wait) continue;
                 const veto = this._veto(id, t, b.still);
                 if (veto) { this.why = veto; continue; }
-                this.active[id] = true; this.presses++;
+                this.active[id] = true; this.top[id] = level;
+                const last = b.key && this.fired[b.key];
+                if (tap && last && last.move !== id && t - last.t < SAME_S) continue;
+                if (b.key) this.fired[b.key] = { t, move: id };
+                this.presses++;
                 if (MOVES[id].open) this.used = true;
+                const other = b.stops && this.buttons.find((x) => x.id === b.stops);
+                if (other) this._set(other, false, events);
                 if (b.mode === 'switch') this._set(b, !this.held.has(b.id), events);
                 else this._set(b, true, events);
-            } else if (level < (was ? OFF : ON)) {
-                this.since[id] = null;
+            } else if (was ? over : level < ON) {
+                this.since[id] = null; if (was) this.low[id] = level;
                 if (was) { this.active[id] = false; if (b.mode !== 'switch') this._set(b, false, events); }
             }
         }
@@ -202,12 +234,12 @@ class Pad {
      * can be told from a resting face, and never less than half of what was first shown.
      */
     _keepUp(id, t) {
-        const level = this.levels[id], c = this.cal[id];
+        const need = this.need[id] ?? 1, level = this.levels[id] * need, c = this.cal[id];
         if (level > 0.3) { this.peak[id] = Math.max(this.peak[id] || 0, level); return; }
         const peak = this.peak[id]; if (!peak || level > 0.2) return;
         this.peak[id] = 0;
         if (t < this.talkUntil || t < this.laughUntil) return;
-        if (peak < ON) {
+        if (peak < ON * need) {
             const m = (this.missed[id] || []).filter((x) => t - x.t < 8); m.push({ t, peak }); this.missed[id] = m;
             if (m.length < 3) return;
             this.missed[id] = []; this._ask(id, median(m.map((x) => x.peak)));

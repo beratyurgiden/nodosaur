@@ -10,6 +10,11 @@ const P = {
     nose: 1, cheekR: 234, cheekL: 454, top: 10, chin: 152,
 };
 
+// The SDK gives whole pixels, and a face is only some ninety of them wide: one point jumps where the average
+// of these, all on the nose, glides.
+const NOSE = [1, 4, 5, 6, 45, 51, 134, 195, 197, 220, 248, 275, 281, 3, 363, 440, 168, 122, 351];
+const mean = (p, k) => NOSE.reduce((sum, i) => sum + p[i][k], 0) / NOSE.length;
+
 function features(p) {
     if (!p || p.length < 468) return null;
     const d = (a, b) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
@@ -36,6 +41,7 @@ function features(p) {
         // From the eye line to the tip of the nose: neither an open mouth nor a raised brow moves these.
         nod: (down(33, P.nose) + down(263, P.nose)) / 2,
         gaze: null,
+        px: mean(p, 'x'), py: mean(p, 'y'), size,                    // for the pointer: where the head is
     };
     // Seen from below, a resting brow looks raised, and from above lowered. Measured on a real face, lifting the
     // chin moved 'brows' by a quarter of what it moved 'nod', so that share is taken out again.

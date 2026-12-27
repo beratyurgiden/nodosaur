@@ -6,9 +6,10 @@ import { ball, egg, limb, melt, carve, mould } from './toy.mjs';
 const both = (f) => [f(-1), f(1)];
 /** His proportions, a baby's: a wide low head, eyes below the middle of it, a tiny mouth close under them, a short round body. */
 const P = {
-    neck: 1, skull: [0, 0.78, -0.1, 1.12, 0.79, 0.92], cheek: [0.66, 0.38, 0.14, 0.52, 0.42, 0.54], snout: [0, 0.42, 0.62, 0.44, 0.26, 0.42], chin: [0, 0.24, 0.48, 0.44, 0.2, 0.46],
-    eye: [0.53, 0.74, 0.325, 0.36], mouth: [0.16, 0.34, 2.4, 0.27], nose: [0.075, 0.56], brow: [0.48, 1.25], blush: [0.9, 0.34], body: [1, 0.72, 0.98],
+    neck: 1, skull: [0, 0.78, -0.1, 1.12, 0.79, 0.92], cheek: [0.5, 0.46, 0.12, 0.52, 0.4, 0.54], snout: [0, 0.42, 0.62, 0.44, 0.26, 0.42], chin: [0, 0.24, 0.48, 0.44, 0.2, 0.46],
+    eye: [0.53, 0.74, 0.325, 0.36], mouth: [0.16, 0.34, 2.4, 0.27], nose: [0.075, 0.56], brow: [0.48, 1.25], blush: [0.74, 0.4, 0.17], body: [1, 0.72, 0.98],
 };
+Object.assign(P, globalThis.NODP);
 const NECK = P.neck, three = (a) => [a.slice(0, 3), a.slice(3)];
 const CORAL = '#ff8468', BUTTER = '#ffd07a', PINE = '#2f6b66', CREAM = '#fff6e2';
 
@@ -39,7 +40,7 @@ const headTint = `
     shiny = step(1.15, p.y) * step(p.z, .5);
     c = mix(c, ${gl('#4fb274')}, clamp(${spot(HEAD_SPOTS)}, 0., 1.) * .7);
     c = mix(c, ${gl(CREAM)}, smoothstep(.17, .15, p.y) * step(.0, p.z) * .0);
-    c = mix(c, ${gl('#ff9fa0')}, .95 * step(.0, p.z) * smoothstep(.24, .06, length(vec3((abs(p.x) - ${P.blush[0]}) * .8, (p.y - ${P.blush[1]}) * 1.35, 0.))));
+    c = mix(c, ${gl('#ff9fa0')}, .62 * step(.0, p.z) * smoothstep(${P.blush[2]}, .03, length(vec3((abs(p.x) - ${P.blush[0]}) * .8, (p.y - ${P.blush[1]}) * 1.25, 0.))));
     if (uOpen > .05) { float x = abs(p.x), w = ${WIDE.toFixed(3)} * (.85 + .35 * uOpen), u = min(1., x / w), lip = ${LIP.toFixed(3)} + ${CURVE.toFixed(3)} * p.x * p.x, low = lip - ${DEEP.toFixed(3)} * uOpen * sqrt(1. - u * u);
         float d = max(max((x - w) * .8, (p.y - lip) * .8), max((low - p.y) * .6, .2 - p.z)); float in_ = smoothstep(.034, .024, d); c = mix(c, ${gl('#8a2b42')}, in_); plain = in_; }`;
 const bodyTint = `

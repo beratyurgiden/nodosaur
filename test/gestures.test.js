@@ -113,3 +113,30 @@ test('a smile reading between two talking readings does not end the talking', ()
 test('brows that rise with an opening mouth press nothing of their own', () => {
     assert.deepEqual(downs(play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], [0.4, face({ mouth: 0.4, brows: 0.6 })]])), ['mouth']);
 });
+
+const upCal = () => { const c = cal(); return { ...c, up: { zero: -0.5, reach: 0.16, wobble: 0, asked: 0.16, clear: true }, down: { zero: 0.5, reach: 0.16, wobble: 0, asked: 0.16, clear: true } }; };
+const HOP = [{ id: 'A', move: 'brows', key: 'ArrowUp', mode: 'tap' }, { id: 'U', move: 'up', key: 'ArrowUp', mode: 'tap' }];
+test('chin or brows hop, and both together are one hop', () => {
+    const chin = face({ nod: 0.36 }), both = face({ nod: 0.36, brows: 0.6 }), brows = face({ brows: 0.6 });
+    assert.deepEqual(downs(play(new Pad(upCal(), HOP), [[1, face()], [0.3, chin], [0.5, face()], [0.3, brows], [0.5, face()], [0.1, brows], [0.3, both], [0.5, face()]])), ['U', 'A', 'A']);
+});
+test('quick hops do not need the whole way back', () => {
+    const s = [[1, face()]]; for (let i = 0; i < 5; i++) s.push([0.13, face({ brows: 0.6 })], [0.13, face({ brows: 0.55 })]);
+    assert.equal(downs(play(new Pad(cal(), HOP.slice(0, 1)), s)).length, 5);
+});
+test('sitting back is not a chin held up for ever', () => {
+    const back = face({ nod: 0.38 });
+    assert.deepEqual(downs(play(new Pad(upCal(), HOP), [[1, face()], [3, back], [0.3, face({ nod: 0.24 })]])), ['U', 'U']);
+});
+test('a movement set to light needs less, one set to firm more', () => {
+    const some = [[1, face()], [0.3, face({ brows: 0.545 })]], more = [[1, face()], [0.3, face({ brows: 0.56 })]];
+    assert.equal(downs(play(new Pad(cal(), [B('brows')], true, { brows: 0.8 }), some)).length, 1);
+    assert.equal(downs(play(new Pad(cal(), [B('brows')]), more)).length, 1);
+    assert.equal(downs(play(new Pad(cal(), [B('brows')], true, { brows: 1.25 }), more)).length, 0);
+});
+
+test('braking lets go of a gas that was switched on', () => {
+    const pad = new Pad(cal(), [{ id: 'gas', move: 'brows', key: 'ArrowRight', mode: 'switch' }, { id: 'brake', move: 'left', key: 'ArrowLeft', mode: 'hold', stops: 'gas' }]);
+    const ev = play(pad, [[1, face()], [0.3, face({ brows: 0.6 })], [0.6, face()], [0.4, face({ turn: 0.2 })], [0.4, face()]]).map((e) => `${e[0]} ${e[1] ? 'down' : 'up'}`);
+    assert.deepEqual(ev, ['gas down', 'gas up', 'brake down', 'brake up']);
+});

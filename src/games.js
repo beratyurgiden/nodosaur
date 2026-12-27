@@ -13,17 +13,9 @@ const GAMES = [
         id: 'crossy', name: 'Crossy Road', url: 'https://poki.com/en/g/crossy-road', main: true, straight: true, keysNeeded: 'head and eyebrows',   // straight: its first screen starts with a hop, no click needed
         buttons: [
             { id: 'A', label: 'Hop', key: 'ArrowUp', move: 'brows', mode: 'tap' },
+            { id: 'U', label: 'Hop', key: 'ArrowUp', move: 'up', mode: 'tap' },   // either one, or both at once
             { id: 'L', label: 'Left', key: 'ArrowLeft', move: 'left', mode: 'tap' },
             { id: 'R', label: 'Right', key: 'ArrowRight', move: 'right', mode: 'tap' },
-        ],
-    },
-    {
-        id: 'subway', name: 'Subway Surfers', url: 'https://poki.com/en/g/subway-surfers', main: true, keysNeeded: 'head and eyebrows',
-        buttons: [
-            { id: 'A', label: 'Jump', key: 'ArrowUp', move: 'brows', mode: 'tap' },
-            { id: 'L', label: 'Left', key: 'ArrowLeft', move: 'left', mode: 'tap' },
-            { id: 'R', label: 'Right', key: 'ArrowRight', move: 'right', mode: 'tap' },
-            { id: 'B', label: 'Roll', key: 'ArrowDown', move: 'down', mode: 'tap' },
         ],
     },
     {
@@ -36,11 +28,14 @@ const GAMES = [
         ],
     },
     {
-        id: 'hill', name: 'Hill Climb Racing', url: 'https://poki.com/en/g/hill-climb-racing-lite', keysNeeded: 'eyebrows and mouth',
+        id: 'hill', name: 'Hill Climb Racing', url: 'https://poki.com/en/g/hill-climb-racing-lite', main: true, keysNeeded: 'eyebrows and head',
         buttons: [
             { id: 'A', label: 'Gas', key: 'ArrowRight', move: 'brows', mode: 'switch' },
-            { id: 'B', label: 'Brake', key: 'ArrowLeft', move: 'mouth', mode: 'hold' },
+            { id: 'B', label: 'Brake', key: 'ArrowLeft', move: 'left', mode: 'hold', stops: 'A' },   // braking lets go of the gas
         ],
+    },
+    {
+        id: 'chess', name: 'Chess on Lichess', url: 'https://lichess.org/#ai', main: true, clicks: true, keysNeeded: 'the pointer, no clock', buttons: [],   // clicks: the pointer stays out, nothing else is needed
     },
     {
         id: 'gamepad', name: 'Your own game, arrow keys', keysNeeded: 'paste any link',

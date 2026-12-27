@@ -102,11 +102,13 @@ class PretendFace {
     async start() {
         this.onhint('');
         addEventListener('keydown', this.down); addEventListener('keyup', this.up); this.f = { brows: 0.5, mouth: 0.02, smile: 0.7, turn: 0, nod: 0.5, tilt: 0, browside: 0, lipside: 0 };
+        addEventListener('pretend', (e) => { this.head = e.detail; });
         this.timer = setInterval(() => {
             const k = (n) => (this.on.has(n) ? 1 : 0), talk = k('t') * (Math.sin(Date.now() / 90) > 0 ? 1 : 0);
             const want = { brows: 0.5 + 0.1 * Math.max(k('1'), talk * 0.8), mouth: 0.02 + 0.38 * Math.max(k('2'), talk * 0.8), smile: 0.7 + 0.15 * k('3'), tilt: 0.25 * (k('q') - k('e')), nod: 0.5 + 0.08 * (k('s') - k('w')), turn: 0.2 * (1 + 2 * k('4')) * (k('5') - k('6')), browside: 0.06 * (k('7') - k('8')), lipside: 0.1 * (k('9') - k('0')) };
+            if (this.head) { want.turn += this.head.turn; want.nod += this.head.nod; }   // the tests point with this
             for (const n in want) this.f[n] += (want[n] - this.f[n]) * 0.45;
-            this.onmood({ talking: !!k('t') }); this.onface(Date.now() / 1000, { ...this.f });
+            this.onmood({ talking: !!k('t') }); this.onface(Date.now() / 1000, { ...this.f, px: this.f.turn * 1.4, py: this.f.nod * 1.4, size: 1 });
         }, 33);
     }
     async stop() { clearInterval(this.timer); removeEventListener('keydown', this.down); removeEventListener('keyup', this.up); }

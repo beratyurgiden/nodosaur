@@ -5,13 +5,13 @@ const { Pad } = require('./gestures');
 const TIMES = 2, PATIENCE_S = 5, EASIER = 0.75, CHANCES = 3, GAP_S = 0.5;
 
 class Practice {
-    constructor(cal, buttons) {
+    constructor(cal, buttons, need = {}) {
         this.cal = structuredClone(cal);
         // Each once, then each again: one more look at the whole controller.
         this.asks = Array.from({ length: TIMES }, () => buttons).flat();
         // Here everything is one press; holding and switching belong to the game.
-        this.buttons = buttons.map((b) => ({ ...b, mode: 'tap' }));
-        this.pad = new Pad(this.cal, this.buttons);
+        this.buttons = buttons.map((b) => ({ ...b, key: null, mode: 'tap' }));   // no key: two movements for one key are asked one by one
+        this.pad = new Pad(this.cal, this.buttons, true, need);
         this.at = 0; this.chances = 0; this.since = null; this.calm = null; this.hard = new Set(); this.said = '';
     }
     get ask() { return this.asks[this.at]; }

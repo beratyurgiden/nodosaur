@@ -11,7 +11,8 @@ function withChanges(game, saved) {
         if (!MOVES[move]) continue;
         const at = out.buttons.findIndex((b) => b.move === move), key = to && to.key;
         if (!key) { if (at >= 0) out.buttons.splice(at, 1); continue; }
-        const mode = to.stay ? 'switch' : MOVES[move].head ? 'hold' : 'tap';
+        const heads = game.buttons.filter((b) => MOVES[b.move].head);
+        const mode = to.stay ? 'switch' : MOVES[move].head && !(heads.length && heads.every((b) => b.mode === 'tap')) ? 'hold' : 'tap';
         const was = out.buttons[at], b = { id: was?.id || `x-${move}`, label: was?.key === key ? was.label : keyName(key), key, move, mode };
         if (at >= 0) out.buttons[at] = b; else out.buttons.push(b);
     }

@@ -66,11 +66,18 @@ function createGameView(win, cursorFile, tell) {
         load(text) { const url = address(text); if (url) { this.forget(); if (pointing) look(); wc.loadURL(url).catch(() => {}); } return url; },
         reload() { wc.reload(); },
         show(on) { shown = on; if (!on) this.releaseAll(); look(); if (on) wc.focus(); },
-        bounds(b) { const first = !box.width; box = b; view.setBounds(b); if (first) this.goHome(); at = { x: Math.min(at.x, b.x + b.width - 2), y: Math.min(at.y, b.y + b.height - 2) }; if (pointing) place(); },
+        bounds(b) { const first = !box.width; box = b; view.setBounds(b); if (first) { this.goHome(); if (pointing) tell({ kind: 'pointer', x: at.x, y: at.y }); } at = { x: Math.min(at.x, b.x + b.width - 2), y: Math.min(at.y, b.y + b.height - 2) }; if (pointing) place(); },
         /** Where the last click was: after a lost game "play again" is usually there. */
         goHome() { const h = home || middle; at = { x: box.x + box.width * h.x, y: box.y + box.height * h.y }; },
         forget() { home = null; },
-        point(on) { if (on && !pointing) this.goHome(); pointing = on; edge = 0; look(); if (on) mouse('mouseMoved'); },
+        point(on) { if (on && !pointing) this.goHome(); pointing = on; edge = 0; look(); if (on) { mouse('mouseMoved'); tell({ kind: 'pointer', x: at.x, y: at.y }); } },
+        /** To a place in the window, in small steps: readings come 30 times a second, a screen shows 60. */
+        toward(to, dt) {
+            if (!shown || !pointing) return;
+            const share = 1 - Math.exp(-dt / 0.025), dx = (to.x - at.x) * share, dy = (to.y - at.y) * share;
+            if (Math.hypot(to.x - at.x, to.y - at.y) > 0.4) this.move(dx, dy, 0);
+            if (to.scroll) input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x - box.x, y: Math.max(1, at.y - box.y), button: 'none', deltaX: 0, deltaY: to.scroll * dt * 500 });
+        },
         /** Moves the pointer; pushing on against the top or bottom of the window scrolls the page. */
         move(dx, dy, dt) {
             if (!shown || !pointing) return;

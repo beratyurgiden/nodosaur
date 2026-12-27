@@ -1,6 +1,8 @@
 'use strict';
 const { MOVES, Pad, calibrate } = require('./gestures');
-const { Glide, SPEEDS } = require('./glide');
+const { Glide } = require('./glide');
+const { Follow, Busy } = require('./follow');
+const { STEPS, CHOICES, NAMES, read, stepOf } = require('./feel');
 const { Lesson } = require('./learn');
 const { Practice } = require('./practice');
 const { GAMES, KEYS, keyName } = require('./games');
@@ -17,11 +19,15 @@ const SCAN_MS = 1800, PAUSE_S = 1.5, FAR = 2, READ_S = 30;
 
 let startedAt = 0, warned = false, known = null, measured = 0;   // known: this face, until the app is closed
 let track = [];   // the same while playing, since the last line in the log
-let glide = new Glide(), aim = null, aimed = false;
+const feel = read(localStorage.getItem('feel'));   // kept: how light each movement is, how the pointer moves
+const keepFeel = () => localStorage.setItem('feel', JSON.stringify(feel));
+const newPad = (buttons) => new Pad(cal, buttons, true, feel.need);
+let glide = new Glide(), follow = null, hands = new Busy(), aim = null, aimed = false;
 let trace = [];   // face measurements since the camera came on, for the test file; never pictures
 let source = null, cal = null, game = null, pad = null, mode = 'setup';
 let lastSeen = 0, unclear = [];
 let practice = null, practised = new Set(), pressed = [], drawn = 0, playFrom = null;
+let placed = false;   // the follower knows where the pointer was put down
 let pointing = false, pointer = null, outside = false, shapeNow = '', loaded = '', page = { loading: false, note: '', until: 0 };
 let learning = null, menu = null, proving = null, awaySince = null, noteUntil = 0, note = '', told = {};
 
@@ -40,12 +46,11 @@ function show(which) {
 const lean = (p) => ({ x: (p.levels.right || 0) - (p.levels.left || 0), y: (p.levels.down || 0) - (p.levels.up || 0) });
 // The mouth calls the pointer wherever the game has no other use for it.
 const CALL = { id: 'point', label: 'Pointer', key: null, move: 'mouth', mode: 'tap', wait: 0.25, still: true };
-const calls = (g) => !g.pointer && !outside && !g.buttons.some((b) => b.move === 'mouth' || MOVES[b.move].open);
-const mapped = (g) => [...g.buttons.map(({ id, label, key, move, mode: how }) => ({ id, label, key, move, mode: how })), ...(calls(g) ? [CALL] : [])];
+const calls = (g) => !g.pointer && !g.clicks && !outside && !g.buttons.some((b) => b.move === 'mouth' || MOVES[b.move].open);
+const mapped = (g) => [...g.buttons.map(({ id, label, key, move, mode: how, stops }) => ({ id, label, key, move, mode: how, stops })), ...(calls(g) ? [CALL] : [])];
 // One movement brings the pointer and takes it away again; the eyebrows choose, as they do in our own menus.
-const POINTER = [{ id: 'click', label: 'Click', key: 'Click', move: 'brows', mode: 'tap', wait: 0.07, still: true }, { id: 'back', label: 'Back to playing', key: null, move: 'mouth', mode: 'tap', wait: 0.2, still: true }];
-/** The face is busy with a click or with the switch: the pointer must not run off meanwhile. */
-const busyFace = (p) => (p.levels.mouth || 0) > 0.25 || (p.levels.brows || 0) > 0.2;
+const POINTER = [{ id: 'click', label: 'Click', key: 'Click', move: 'brows', mode: 'tap', wait: 0.07, still: 2.4 }, { id: 'back', label: 'Back to playing', key: null, move: 'mouth', mode: 'tap', wait: 0.2, still: 2.4 }];
+const freshPointer = () => { glide = new Glide(feel.speed); follow = new Follow(feel); hands = new Busy(); };
 const store = {
     get: (id) => { try { return JSON.parse(localStorage.getItem(`game:${id}`)) || {}; } catch { return {}; } },
     set: (id, v) => localStorage.setItem(`game:${id}`, JSON.stringify(v)),
@@ -93,7 +98,7 @@ function onface(t, f) {
     if (mode === 'waiting') { $('hint').textContent = ''; if (known) { ({ cal, unclear } = structuredClone(known)); chooseGame(); } else { cal = null; startLearning(t); } }
     else if (mode === 'extra') startLearning(t, EXTRA);
     else if (mode === 'learning') learn(t, f);
-    else if (mode === 'menu') { if (menu.pad.update(t, f).some((e) => e.down)) menu.pick(); if (menu) showReady(menu.pad); }
+    else if (mode === 'menu') { const picked = menu.pad.update(t, f).some((e) => e.down); if (picked) menu.pick(); else menu.lead(t, f); if (menu) { showReady(menu.pad); if (menu.settings) showBars(); } }
     else if (mode === 'practice') practise(t, f);
     else if (mode === 'aim') aiming(t, f);
     else if (mode === 'play') play(t, f);
@@ -184,24 +189,44 @@ function finishLearning() {
     chooseGame();
 }
 
-// ---------- menus: the highlight walks, a raised brow picks
+// ---------- menus: the highlight goes where the head goes, a raised brow picks
 
-function scan(root, items) {
+function scan(root, items, from = 0) {
     clearInterval(menu?.timer);
-    let at = 0;
-    const els = items.map(({ text, small, go }) => {
+    let at = Math.min(from, items.length - 1);
+    const els = items.map(({ text, small, go, bar }) => {
         const b = document.createElement('button'), s = document.createElement('small');
         b.append(text); if (small) { s.textContent = small; b.append(s); }
-        b.addEventListener('click', go);
+        if (bar) b.dataset.bar = bar;
+        b.addEventListener('click', () => { at = els.indexOf(b); go(); });
         return b;
     });
     root.replaceChildren(...els);
+    // Somebody whose head movements were not learned gets a highlight that walks by itself.
+    const walks = !['left', 'right', 'up', 'down'].every((m) => cal[m]?.clear);
     const mark = () => els.forEach((e, i) => e.classList.toggle('at', i === at));
-    const timer = setInterval(() => { at = (at + 1) % els.length; mark(); }, SCAN_MS);
+    const timer = walks ? setInterval(() => { at = (at + 1) % els.length; mark(); }, SCAN_MS) : 0;
     mark();
-    menu = { timer, pad: new Pad(cal, [{ id: 'pick', move: 'brows', mode: 'tap' }]), pick: () => { beep(740, 80); els[at].click(); } };
+    let led = null;
+    const pad = newPad([{ id: 'pick', move: 'brows', mode: 'tap', still: 2.4 }]);
+    menu = {
+        timer, at: () => at, pad, pick: () => { beep(740, 80); els[at].click(); },
+        /** The button nearest to where the head points is the one, so nothing has to be hit exactly. */
+        lead(t, f) {
+            if (walks || !Number.isFinite(f.px)) return;
+            const mid = (e) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, b }; };
+            if (!led) { led = { follow: new Follow({ ...feel, speed: 'fast' }), hands: new Busy() }; const m = mid(els[at]); led.follow.begin(m.x, m.y); }
+            const all = els.map(mid), pads = all.map((m) => m.b);
+            const room = { left: Math.min(...pads.map((b) => b.left)), right: Math.max(...pads.map((b) => b.right)), top: Math.min(...pads.map((b) => b.top)), bottom: Math.max(...pads.map((b) => b.bottom)), width: innerWidth };
+            const p = led.follow.step(t, f, led.hands.step(t, pad.levels), room);
+            const far = all.map(({ b }) => Math.hypot(Math.max(b.left - p.x, 0, p.x - b.right), Math.max(b.top - p.y, 0, p.y - b.bottom)));
+            const best = far.indexOf(Math.min(...far));
+            if (best !== at && far[best] < far[at] - 10) { at = best; mark(); }
+        },
+    };
     // A brow that is still up from the last choice must not make the next one.
     menu.pad.active.brows = true;
+    root.parentElement.querySelector('.scanline').innerHTML = walks ? 'The highlight moves by itself. <b>Raise your eyebrows</b> to choose.' : '<b>Turn your head</b> to a button, <b>raise your eyebrows</b> to choose.';
     mode = 'menu';
 }
 const closeMenu = () => { clearInterval(menu?.timer); menu = null; };
@@ -210,14 +235,14 @@ function chooseGame(all = false) {
     show('menu'); practice = null;
     $('menutitle').textContent = 'Pick a game';
     $('menunote').textContent = unclear.length ? `Hard to see on you right now: ${unclear.map((m) => MOVES[m].short.toLowerCase()).join(', ')}. The practice will help with those.` : '';
-    const games = GAMES.filter((g) => !!g.main !== all).map((g) => ({ text: g.name, small: g.keysNeeded, go: () => pickGame(g.id) }));
+    const games = GAMES.filter((g) => !!g.main !== all && !(outside && g.clicks)).map((g) => ({ text: g.name, small: g.keysNeeded, go: () => pickGame(g.id) }));
     scan($('choices'), all ? [...games,
         { text: 'Test it: talk, laugh, press', small: 'how many presses are real', go: startProof },
         { text: 'Look for more movements', small: 'up to six more buttons', go: () => { closeMenu(); mode = 'extra'; } },
         { text: outside ? 'Play here in the window again' : 'Play another program instead', small: outside ? 'now: another program' : 'keys go to what is in front', go: () => { outside = !outside; chooseGame(true); } },
         { text: 'Learn my face again', go: () => { closeMenu(); known = null; mode = 'waiting'; } },
         { text: 'Practise the pointer', go: () => { closeMenu(); startAim(() => chooseGame()); } },
-        speedItem(() => chooseGame(true)),
+        { text: 'Settings', small: 'lighter movements, the pointer', go: () => openSettings(() => chooseGame(true)) },
         { text: 'Turn the camera off', go: () => { closeMenu(); stop(); } },
         { text: 'Close Nodosaur', go: quit },
         { text: 'Back', go: () => chooseGame() },
@@ -226,16 +251,41 @@ function chooseGame(all = false) {
 
 /** Closing is always one step, and it takes the camera with it. */
 const quit = () => window.close();
-const speedNow = () => (localStorage.getItem('pointer-speed') in SPEEDS ? localStorage.getItem('pointer-speed') : 'normal');
-function speedItem(again) {
-    const all = Object.keys(SPEEDS);
-    return { text: 'Pointer speed', small: speedNow(), go: () => { localStorage.setItem('pointer-speed', all[(all.indexOf(speedNow()) + 1) % all.length]); again(); } };
+
+// ---------- settings: every one works at once, and by face as well
+
+const GROUPS = [['brows', 'Eyebrows'], ['mouth', 'Mouth'], ['left', 'Head left'], ['right', 'Head right'], ['up', 'Chin up'], ['down', 'Chin down']];
+function openSettings(back) {
+    show('menu');
+    $('menutitle').textContent = 'Settings';
+    $('menunote').textContent = 'Try a movement now: its bar fills, and at the line it counts. Light needs less of it.';
+    const again = () => openSettings(back), next = (list, now) => list[(list.indexOf(now) + 1) % list.length];
+    const turn = (k) => () => { feel[k] = next(CHOICES[k], feel[k]); keepFeel(); again(); };
+    const at = menu?.settings ? menu.at() : 0;
+    scan($('choices'), [
+        ...GROUPS.filter(([m]) => cal[m]).map(([m, text]) => ({ text, small: STEPS[stepOf(feel, m)].name, bar: m, go: () => { feel.need[m] = STEPS[(stepOf(feel, m) + 1) % STEPS.length].need; keepFeel(); again(); } })),
+        { text: 'Pointer speed', small: feel.speed, go: turn('speed') },
+        { text: 'Pointer smoothing', small: feel.calm, go: turn('calm') },
+        { text: 'Pointer', small: NAMES[feel.steer], go: turn('steer') },
+        { text: 'Try the pointer', go: () => { closeMenu(); startAim(again); } },
+        ...(game && !game.clicks ? [{ text: 'Which movement does what', small: game.name, go: () => chooseMove(again) }] : []),
+        { text: 'All back to normal', go: () => { Object.assign(feel, read('')); keepFeel(); again(); } },
+        { text: 'Done', go: back },
+    ], at);
+    menu.settings = true;
+}
+function showBars() {
+    for (const el of $('choices').querySelectorAll('[data-bar]')) {
+        const level = menu.pad.levels[el.dataset.bar] || 0;
+        el.style.setProperty('--level', `${Math.round(Math.min(1, level) * 50) * 2}%`); el.classList.toggle('counts', level >= 0.55);
+    }
 }
 
 function pickGame(id) {
     closeMenu(); game = fresh(id);
     loadGame();                       // it loads while you practise
-    if (practised.has(id)) startPlaying(!game.straight); else startPractice();
+    if (game.clicks && !outside) { if (aimed) startPlaying(true); else startAim(() => startPlaying(true)); }
+    else if (practised.has(id)) startPlaying(!game.straight); else startPractice();
 }
 async function loadGame(force = false) {
     if (outside || !game.url || (!force && loaded === game.url)) return;
@@ -247,13 +297,13 @@ async function loadGame(force = false) {
 function openGame() {
     show('ready');
     $('gametitle').textContent = `${game.name} is paused`;
-    buildPad($('pad'), mapped(game), game.pointer);
+    buildPad($('pad'), game.clicks ? POINTER.slice(0, 1) : mapped(game), game.pointer || game.clicks);
     scan($('readychoices'), [
         { text: 'Keep playing', go: () => startPlaying(false) },
-        ...(outside || game.pointer ? [] : [{ text: 'Use the pointer', go: () => startPlaying(true) }]),
-        { text: 'Change the keys', go: chooseMove },
-        { text: 'Practise again', go: () => { closeMenu(); startPractice(); } },
-        ...(outside ? [] : [speedItem(openGame)]),
+        ...(outside || game.pointer || game.clicks ? [] : [{ text: 'Use the pointer', go: () => startPlaying(true) }]),
+        { text: 'Settings', small: 'lighter movements, the pointer', go: () => openSettings(openGame) },
+        ...(game.clicks ? [] : [{ text: 'Change the keys', go: () => chooseMove() }]),
+        { text: 'Practise again', go: () => { closeMenu(); if (game.clicks) startAim(openGame); else startPractice(); } },
         { text: 'Another game', go: () => chooseGame() },
         { text: 'Close Nodosaur', small: 'the camera goes off', go: quit },
     ]);
@@ -261,24 +311,24 @@ function openGame() {
 
 // ---------- which movement presses which key: pick the movement, then press the key
 
-function chooseMove() {
+function chooseMove(back = openGame) {
     show('menu');
     $('menutitle').textContent = `Keys for ${game.name}`;
     $('menunote').textContent = 'Pick a movement to change what it presses. Kept for this game.';
     const moves = Object.keys(MOVES).filter((m) => !MOVES[m].open && cal[m] && !(game.pointer && MOVES[m].head));
     scan($('choices'), [...moves.map((m) => {
         const b = game.buttons.find((x) => x.move === m);
-        return { text: MOVES[m].short, small: b ? `${keyName(b.key)}${b.mode === 'switch' ? ', stays on' : ''}` : m === 'mouth' && calls(game) ? 'calls the pointer' : 'nothing', go: () => chooseKey(m) };
+        return { text: MOVES[m].short, small: b ? `${keyName(b.key)}${b.mode === 'switch' ? ', stays on' : ''}` : m === 'mouth' && calls(game) ? 'calls the pointer' : 'nothing', go: () => chooseKey(m, back) };
     }),
-    { text: 'Back to how it came', go: () => { store.set(game.id, { ...store.get(game.id), keys: {} }); game = fresh(game.id); chooseMove(); } },
-    { text: 'Done', go: openGame }]);
+    { text: 'Back to how it came', go: () => { store.set(game.id, { ...store.get(game.id), keys: {} }); game = fresh(game.id); chooseMove(back); } },
+    { text: 'Done', go: back }]);
 }
-function chooseKey(move) {
+function chooseKey(move, back) {
     const now = game.buttons.find((b) => b.move === move), stay = now?.mode === 'switch';
     const set = (to) => {
         const was = store.get(game.id);
         store.set(game.id, { ...was, keys: { ...was.keys, [move]: to } });
-        game = fresh(game.id); removeEventListener('keydown', typed, true); chooseMove();
+        game = fresh(game.id); removeEventListener('keydown', typed, true); chooseMove(back);
     };
     const typed = (e) => { const key = keyFrom(e); if (!key) return; e.preventDefault(); e.stopPropagation(); set({ key, stay }); };
     if (!(source instanceof PretendFace)) addEventListener('keydown', typed, true);
@@ -287,14 +337,14 @@ function chooseKey(move) {
     scan($('choices'), [...KEYS.map((key) => ({ text: keyName(key), small: key === now?.key ? 'now' : '', go: () => set({ key, stay }) })),
         { text: 'Nothing', go: () => set({ key: '' }) },
         ...(now ? [{ text: stay ? 'Let go when I do' : 'Keep it pressed until I do it again', go: () => set({ key: now.key, stay: !stay }) }] : []),
-        { text: 'Back', go: () => { removeEventListener('keydown', typed, true); chooseMove(); } }]);
+        { text: 'Back', go: () => { removeEventListener('keydown', typed, true); chooseMove(back); } }]);
 }
 
 // ---------- practice: every button of this game, then the game starts by itself
 
 function startPractice() {
     show('practice'); mode = 'practice';
-    practice = new Practice(cal, mapped(game));
+    practice = new Practice(cal, mapped(game), feel.need);
     for (const b of practice.buttons) practice.pad.active[b.move] = true;   // same reason as in the menus
     $('practicename').textContent = game.name;
     buildPad($('practicepad'), mapped(game), game.pointer);
@@ -340,16 +390,16 @@ function showReady(p) {
 
 const TARGETS = [[0.76, 0.3], [0.22, 0.68], [0.6, 0.78]], AIM_S = 20;
 function startAim(then) {
-    show('aim'); mode = 'aim'; practice = null; glide = new Glide(speedNow());
+    show('aim'); mode = 'aim'; practice = null; freshPointer();
     // -1: call the pointer. 0, 1, 2: a target. 3: send the pointer away.
-    aim = { pad: new Pad(cal, POINTER), at: -1, x: 0.5, y: 0.5, since: null, last: null, then };
+    aim = { pad: newPad(POINTER), at: -1, x: 0.5, y: 0.5, since: null, last: null, then };
     for (const b of POINTER) aim.pad.active[b.move] = true;
     showAim();
 }
 function showAim() {
     const A = aim, spot = TARGETS[A.at];
-    $('aimtitle').textContent = A.at < 0 ? 'Open your mouth' : spot ? 'Lean, then raise your eyebrows' : 'Open your mouth again';
-    $('aimtext').textContent = A.at < 0 ? 'That calls the pointer, for a game’s own menus.' : spot ? 'Lean your head a little to move the pointer onto the button. Raised eyebrows click.' : 'The same movement sends the pointer away.';
+    $('aimtitle').textContent = A.at < 0 ? 'Open your mouth' : spot ? 'Point, then raise your eyebrows' : 'Open your mouth again';
+    $('aimtext').textContent = A.at < 0 ? 'That calls the pointer, for a game’s own menus.' : spot ? 'The pointer goes where your head goes. Bring it onto the button, then raise your eyebrows to click.' : 'The same movement sends the pointer away.';
     $('spot').hidden = !spot; if (spot) { $('spot').style.left = `${spot[0] * 100}%`; $('spot').style.top = `${spot[1] * 100}%`; }
     $('dart').toggleAttribute('hidden', !spot);
     $('aimcount').textContent = spot ? `${A.at + 1} of ${TARGETS.length}` : '';
@@ -361,12 +411,19 @@ function aiming(t, f) {
     const spot = TARGETS[A.at], W = field.clientWidth, H = field.clientHeight;
     const next = (hz) => { beep(hz, 90); A.at++; if (A.at > TARGETS.length) { aimed = true; aim = null; A.then(); } else showAim(); };
     if (spot) {
-        const v = glide.step(t, lean(A.pad), t < A.pad.talkUntil || busyFace(A.pad));
-        A.x = Math.max(0, Math.min(1, A.x + (v.x * dt) / W)); A.y = Math.max(0, Math.min(1, A.y + (v.y * dt) / H));
+        const hold = hands.step(t, A.pad.levels) || t < A.pad.talkUntil;
+        if (feel.steer === 'lean') {
+            const v = glide.step(t, lean(A.pad), hold);
+            A.x = Math.max(0, Math.min(1, A.x + (v.x * dt) / W)); A.y = Math.max(0, Math.min(1, A.y + (v.y * dt) / H));
+        } else {
+            if (!A.led) { A.led = true; follow.begin(W / 2, H / 2); }
+            const to = follow.step(t, f, hold, { left: 0, top: 0, right: W, bottom: H, width: innerWidth });
+            A.x = to.x / W; A.y = to.y / H;
+        }
         $('dart').style.transform = `translate(${A.x * W - 8}px, ${A.y * H - 6}px)`;
         const on = Math.abs(A.x - spot[0]) * W < $('spot').offsetWidth / 2 && Math.abs(A.y - spot[1]) * H < $('spot').offsetHeight / 2;
         $('spot').classList.toggle('on', on);
-        if (downs.includes('click')) { if (on) return next(1320); beep(330, 120); $('aimtext').textContent = 'Not on the button yet. Lean a little more.'; }
+        if (downs.includes('click')) { if (on) return next(1320); beep(330, 120); $('aimtext').textContent = 'Not on the button yet. A little further.'; }
     } else if (downs.includes('back')) return next(1320);
     if (t - A.since > AIM_S) next(520);   // nobody gets stuck here
 }
@@ -376,10 +433,10 @@ function aiming(t, f) {
 /** first: begin with the pointer, because a game opens with menus and a "play" to click. */
 function startPlaying(first) {
     closeMenu(); practice = null; pressed = []; playFrom = null; shapeNow = '';
-    pad = new Pad(cal, mapped(game)); pointer = new Pad(cal, POINTER);
+    pad = newPad(mapped(game)); pointer = newPad(game.clicks ? POINTER.slice(0, 1) : POINTER);
     for (const p of [pad, pointer]) for (const b of p.buttons) p.active[b.move] = true;   // same reason as in the menus
-    awaySince = null; told = {}; mode = 'play'; track = []; glide = new Glide(speedNow()); note = ''; noteUntil = 0;
-    pointing = !outside && !game.pointer && first;
+    awaySince = null; told = {}; mode = 'play'; track = []; freshPointer(); placed = false; note = ''; noteUntil = 0;
+    pointing = !outside && !game.pointer && (first || !!game.clicks);
     if (outside) $('video').pause();   // nobody sees it behind the other program
     else {
         document.body.classList.add('playing'); $('play').hidden = false;
@@ -393,13 +450,13 @@ function setPointing(on) {
     send(pad.release()); send(pointer.release()); desk.letGo(); desk.point(0, 0);
     // The movement that switched is still being made: it must end before it can do anything in the new mode.
     for (const p of [pad, pointer]) for (const b of p.buttons) p.active[b.move] = true;
-    pointing = on; beep(on ? 520 : 780, 120); desk.pointing(on); showMode();
+    pointing = on; freshPointer(); placed = false; beep(on ? 520 : 780, 120); desk.pointing(on); showMode();
 }
 function showMode() {
     const p = pointing || game.pointer;
     $('play').classList.toggle('pointing', !!p);
     $('mode').querySelector('b').textContent = p ? 'Pointer' : 'Playing';
-    $('mode').querySelector('span').textContent = game.pointer ? 'Your head moves it.' : pointing ? 'Eyebrows click. Open your mouth to play on.' : calls(game) ? 'Lost, or in a menu? Open your mouth for the pointer.' : 'Look away for the menu.';
+    $('mode').querySelector('span').textContent = game.pointer ? 'Your head moves it.' : game.clicks ? 'Your head moves it, your eyebrows click.' : pointing ? 'Eyebrows click. Open your mouth to play on.' : calls(game) ? 'Lost, or in a menu? Open your mouth for the pointer.' : 'Look away for the menu.';
     shapeNow = '';
 }
 function sizeView() { const r = $('view').getBoundingClientRect(); if (r.width) desk.gameBounds({ x: r.x, y: r.y, width: r.width, height: r.height }); }
@@ -437,8 +494,16 @@ function play(t, f) {
     send(events);
     if (pointing || game.pointer) {
         // The pointer waits while you talk, and stands still while the face clicks.
-        const v = glide.step(t, lean(mine), t < mine.talkUntil || t < mine.laughUntil || (pointing && busyFace(mine)));
-        desk.point(v.x, v.y);
+        const hold = hands.step(t, mine.levels) || t < mine.talkUntil || t < mine.laughUntil;
+        if (outside || feel.steer === 'lean') { const v = glide.step(t, lean(mine), hold); desk.point(v.x, v.y); }
+        else if (placed) {
+            const box = $('view').getBoundingClientRect(), room = { left: box.left + 1, top: 1, right: box.right - 2, bottom: box.bottom - 2, width: box.width };
+            const to = follow.step(t, f, hold, room), { up = 0, down = 0 } = mine.levels;
+            // Looking further up or down with the pointer already at the edge scrolls the page.
+            const scroll = hold ? 0 : to.y >= room.bottom - 1 && down > 1.1 ? 1 : to.y <= box.top + 40 && up > 1.6 ? -1 : 0;
+            desk.pointTo(to.x, to.y, scroll);
+            if (track.length) track.at(-1).push(Math.round(to.x), Math.round(to.y));
+        }
     }
     if (mine.why) { note = mine.why === 'talking' ? 'Talking: buttons are resting' : mine.why === 'laughing' ? 'Laughing: buttons are resting' : 'Bring your head back to the middle first'; noteUntil = t + 1; }
     const less = Object.keys(mine.eased).filter((m) => mine.eased[m] < (told[m] ?? 1) - 0.08);
@@ -466,6 +531,7 @@ function pause() { leaveGame(); openGame(); }
 
 desk.onGame((m) => {
     if (m.kind === 'typed') { if (source instanceof PretendFace) source.key(m.key, m.down); }
+    else if (m.kind === 'pointer') { follow?.begin(m.x, m.y); placed = true; }
     else if (m.kind === 'loading') page.loading = m.on;
     else if (m.kind === 'at') { page.note = ''; if (document.activeElement !== $('url')) $('url').value = m.url; }
     else if (m.kind === 'failed') { page.note = `The page did not open (${m.text}). Check the link or press Reload.`; loaded = ''; }
@@ -483,6 +549,7 @@ $('go').addEventListener('submit', async (e) => {
 });
 $('reload').addEventListener('click', () => { page.note = ''; if (loaded) desk.reloadGame(); else loadGame(true); });
 $('leave').addEventListener('click', () => { if (mode === 'play') pause(); });
+$('set').addEventListener('click', () => { if (mode === 'play') { pause(); openSettings(openGame); } });
 $('about').addEventListener('click', () => $('credits').showModal());
 for (const b of document.querySelectorAll('.quit')) b.addEventListener('click', quit);
 desk.onClosing(async () => { await stop(); desk.closed(); });
@@ -503,7 +570,7 @@ function startProof() {
     const asks = [];
     while (asks.length < 10) asks.push(...buttons.map((b) => b.id).sort(() => Math.random() - 0.5));
     asks.length = 10;
-    proving = { plain: new Pad(cal, buttons, false), ours: new Pad(cal, buttons), asks, n: -1, until: 0, hits: 0, wrong: 0, times: [], part: 'press' };
+    proving = { plain: new Pad(cal, buttons, false), ours: newPad(buttons), asks, n: -1, until: 0, hits: 0, wrong: 0, times: [], part: 'press' };
     $('counts').hidden = true; mode = 'prove';
 }
 
