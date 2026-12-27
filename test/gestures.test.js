@@ -95,8 +95,21 @@ test('a mouth held wide open is not speech, however the SDK calls it; quick syll
     const open = face({ mouth: 0.4 }), talk = { talking: true };
     const one = play(new Pad(cal(), [B('mouth')]), [[1, face()], [0.6, open, talk], [0.3, face()]]);
     assert.deepEqual(downs(one), ['mouth']);
-    const after = play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], [0.6, open, talk], [0.4, face(), talk], [0.3, face({ brows: 0.6 })]]);
+    const after = play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], [0.6, open, talk], [0.4, face(), talk], [0.3, face({ brows: 0.6 }), talk]]);
     assert.deepEqual(downs(after), ['mouth', 'brows']);
+    const shut = play(new Pad(cal(), [B('mouth'), B('brows')]), [[2, face()], [0.3, face({ brows: 0.6 }), talk]]);
+    assert.deepEqual(downs(shut), ['brows']);
     const words = Array.from({ length: 20 }, (_, i) => [0.14, i % 2 ? open : face(), talk]);
-    assert.deepEqual(downs(play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], ...words])), []);
+    assert.deepEqual(downs(play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], ...words, [0.3, face({ brows: 0.6 }), talk]])), []);
+    assert.deepEqual(downs(play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], [0.6, open, talk], [0.3, face(), talk], ...words, [0.3, face({ brows: 0.6 }), talk]])), ['mouth']);
+});
+
+test('a smile reading between two talking readings does not end the talking', () => {
+    const pad = new Pad(cal(), [B('mouth'), B('brows')]);
+    pad.mood(0, { talking: true }); pad.mood(0, { happy: 10 });
+    assert.equal(pad.saying, true);
+});
+
+test('brows that rise with an opening mouth press nothing of their own', () => {
+    assert.deepEqual(downs(play(new Pad(cal(), [B('mouth'), B('brows')]), [[1, face()], [0.4, face({ mouth: 0.4, brows: 0.6 })]])), ['mouth']);
 });

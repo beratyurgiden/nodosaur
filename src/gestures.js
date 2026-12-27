@@ -31,6 +31,8 @@ for (const [id, way] of [['left', 'to the left'], ['right', 'to the right'], ['u
 
 const ON = 0.55, OFF = 0.35;
 const WIDE_S = 0.3;         // no syllable keeps a mouth wide open this long
+const ECHO_S = 2;           // the SDK's talking signal stays on this long after a mouth has closed
+const LIPS_MOVE = 0.1;      // a mouth stiller than this, of a full opening, is not talking
 const TALK_TAIL_S = 0.9;    // speech has gaps; stay careful through them
 const FACE_LOST_S = 0.4;
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
@@ -84,16 +86,39 @@ class Pad {
         this.peak = {}; this.recent = {}; this.missed = {};
         this.eased = {};         // movements that now need less than when the face was learned
         this.talkUntil = -Infinity; this.laughUntil = -Infinity;
-        this.wideFrom = null; this.wideUntil = -Infinity;
+        this.wideFrom = null; this.echoUntil = -Infinity; this.shut = false; this.lips = []; this.saying = false;
         this.seen = null;
         this.why = '';
     }
 
     /** Things the SDK says about the whole face rather than one point of it. */
     mood(t, { talking, happy }) {
-        // An opening mouth looks like speech to the SDK. One that stays wide open is not speech.
-        if (talking && !(t < this.wideUntil)) this.talkUntil = t + TALK_TAIL_S;
+        if (talking !== undefined) this.saying = !!talking;    // weighed in update(), next to what the lips do in the same frame
         if (happy != null && happy >= 60) this.laughUntil = t + 0.5;
+    }
+
+    _lipsMove() {
+        if (!this.cal.mouth) return true;   // this player's mouth was not learned, so take the SDK's word
+        const v = this.lips.map((l) => l[1]);
+        return Math.max(...v) - Math.min(...v) >= LIPS_MOVE;
+    }
+
+    _mouth(t) {
+        const level = this.levels.mouth || 0;
+        this.lips.push([t, level]);
+        while (t - this.lips[0][0] > 1.5) this.lips.shift();
+        if (level >= ON) {
+            this.wideFrom ??= t;
+            if (t - this.wideFrom >= WIDE_S) { this.echoUntil = t + ECHO_S; this.talkUntil = -Infinity; this.shut = false; }
+        } else {
+            this.wideFrom = null;
+            // Closed after the long opening, and moving again: now it may be speech.
+            if (level < 0.12) this.shut = true; else if (this.shut && level > 0.2) this.echoUntil = -Infinity;
+        }
+        // The SDK also says "talking" for a mouth that opened once, for a second and a half after it closed,
+        // and for a head that turns with the mouth shut. Only lips that keep moving count as speech here.
+        if (!this.saying) this.echoUntil = -Infinity;
+        else if (!(t < this.echoUntil) && this._lipsMove()) this.talkUntil = t + TALK_TAIL_S;
     }
 
     _veto(id, t, still = false) {
@@ -102,6 +127,8 @@ class Pad {
         // People nod and turn as they talk, so then the stick wants a clearer lean.
         if (t < this.talkUntil && (!m.head || (this.levels[id] || 0) < 0.95)) return 'talking';
         if (t < this.laughUntil && id !== 'smile') return 'laughing';
+        // Brows go up by themselves when a mouth opens wide.
+        if (id === 'brows' && (this.levels.mouth || 0) > 0.3) return 'mouth open';
         // A turned head is part of playing; only a much bigger turn is looking away.
         const far = still ? 0.8 : 1.4;
         if (!m.head && Math.max(...['left', 'right', 'up', 'down'].map((k) => this.levels[k] || 0)) > far) return 'looking away';
@@ -127,10 +154,7 @@ class Pad {
             // People settle and slouch: let the resting point follow, slowly, and only at rest.
             if (Math.abs(x) < Math.abs(c.reach) * 0.3) c.zero += x * Math.min(1, dt / 6);
         }
-        if ((this.levels.mouth || 0) >= ON) {
-            this.wideFrom ??= t;
-            if (t - this.wideFrom >= WIDE_S) { this.wideUntil = t + 0.7; this.talkUntil = -Infinity; }
-        } else this.wideFrom = null;
+        this._mouth(t);
         if (this.shift) this._shift(t, events);
         for (const b of this.buttons) {
             const id = b.move, was = !!this.active[id];
