@@ -8,14 +8,14 @@ It does not come with a game. It plays the ones people already play: open Crossy
 
 | | Playing | Pointer |
 |---|---|---|
-| Head left, right, up, down | the keys of that game | moves the pointer |
+| Head left, right, up, down | the keys of that game; in Crossy Road, chin up hops too | moves the pointer |
 | Eyebrows up | the keys of that game | click |
 | Mouth open | calls the pointer, or a key | back to playing |
 | Look away for a moment | the menu | the menu |
 
 The pointer goes where your head goes, like a mouse in the hand, and stands still while the face clicks. Lost? Open your mouth and the pointer is back where you last clicked, which is usually "play again". It also reaches the app's own buttons, Close among them. You try it on three buttons before your first game. The app's own menus need no hands either: turn your head to a button and raise your eyebrows. Under Settings you choose how light each movement may be, what it presses, and the pointer's speed and smoothing; every change works at once. Starting the app and pasting a new link do take a hand, for now.
 
-Others solved parts of this before, and it shows here. Moving the pointer with the head's position rather than its angle halved the errors and more in [a York University study](https://www.yorku.ca/mack/hcii2017.html) (7.6% against 25.7%), and it is how [Project Gameface](https://github.com/google/project-gameface) and [Enable Viacam](https://github.com/cmauri/eviacam) work. The steadying is the [1€ filter](https://gery.casiez.net/1euro/) by Casiez, Roussel and Vogel.
+Others solved parts of this before, and it shows here. In [a York University study](https://www.yorku.ca/mack/hcii2017.html), moving the pointer with the head's position missed 7.6% of targets and with its angle 25.7%. This one uses the position. Following the head directly is also how [Project Gameface](https://github.com/google/project-gameface) and [Enable Viacam](https://github.com/cmauri/eviacam) work. The steadying is the [1€ filter](https://gery.casiez.net/1euro/) by Casiez, Roussel and Vogel.
 
 Any movement can press any key. Pick the movement, press the key; it is kept for that game.
 
@@ -55,7 +55,7 @@ What happens to your data is in [TERMS.md](TERMS.md).
 
 ## Inside
 
-`camera.js` and `pump.js` take small frames off the webcam in a worker, `reader.js` hands them to SmartSpectra in the main process, `face.js` turns 478 points into a few movements, `gestures.js` decides what is a press, `glide.js` steers the pointer, and `gameview.js` gives it to the game.
+`camera.js` and `pump.js` take small frames off the webcam in a worker, `reader.js` hands them to SmartSpectra in the main process, `face.js` turns 478 points into a few movements, `gestures.js` decides what is a press, `follow.js` moves the pointer with the head (`glide.js` is the other way of steering, under Settings), `feel.js` keeps the settings, and `gameview.js` gives it all to the game.
 
 Nod, the T-Rex who copies your face, is drawn live with three.js from the shapes in `nod.mjs`; `electron pictures.js` makes the small pictures on the buttons. The lettering is Figtree (`fonts/OFL.txt`).
 
