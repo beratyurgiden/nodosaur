@@ -476,7 +476,7 @@ function startAim(then) {
 function showAim() {
     const A = aim, spot = TARGETS[A.at];
     $('aimtitle').textContent = A.at < 0 ? 'Open your mouth' : spot ? 'Point, then raise your eyebrows' : 'Open your mouth again';
-    $('aimtext').textContent = A.at < 0 ? 'That calls the pointer, for a game’s own menus.' : spot ? 'The pointer goes where your head goes. Bring it onto the button, then raise your eyebrows to click.' : 'The same movement sends the pointer away.';
+    $('aimtext').textContent = A.at < 0 ? 'That calls the pointer, for a game’s own menus.' : spot ? 'Lean your head a little and the pointer glides that way. Head back in the middle: it stops. On the button, raise your eyebrows to click.' : 'The same movement sends the pointer away.';
     $('spot').hidden = !spot; if (spot) { $('spot').style.left = `${spot[0] * 100}%`; $('spot').style.top = `${spot[1] * 100}%`; }
     $('dart').toggleAttribute('hidden', !spot);
     $('aimcount').textContent = spot ? `${A.at + 1} of ${TARGETS.length}` : '';
