@@ -5,13 +5,32 @@
 
 // Smaller each time the SDK has had to stop for want of frames. The last one also reads less.
 const SIZES = [{ w: 640 }, { w: 480 }, { w: 400, less: true }];
+const TRIES = 20;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Camera {
     constructor() { this.size = 0; this.exposure = '?'; this.fps = 0; this.light = null; }
     /** onstream gets the picture first: Chromium only counts frames that somebody is looking at. */
-    async open(onstream) {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } } });
+    async open(onstream, onbusy = () => {}, gone = () => false) {
+        for (let i = 0; !this.stream; i++) {
+            try { this.stream = await this._ask(); } catch (e) {
+                // Another program has it. That often passes, so keep trying for a while instead of asking for a hand.
+                if ((e.name !== 'NotReadableError' && e.name !== 'AbortError') || i >= TRIES || gone()) throw e;
+                onbusy(); if (i === 0) await window.desk.freeCamera().catch(() => {});
+                await wait(1500);
+            }
+        }
+        if (gone()) return;
+        await this._ready(onstream);
+    }
+    // Any size will do in the end: a camera that another program has open may only give the one it is set to.
+    async _ask() {
+        try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } } }); } catch (e) {
+            if (e.name !== 'NotReadableError' && e.name !== 'AbortError') throw e;
+            return navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+        }
+    }
+    async _ready(onstream) {
         this.track = this.stream.getVideoTracks()[0];
         this.can = this.track.getCapabilities?.() || {};
         await this.automatic();

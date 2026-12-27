@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { app, BrowserWindow, globalShortcut, ipcMain, safeStorage, screen, session, shell } = require('electron');
 const { createReader } = require('./src/reader');
+const { endLeftovers } = require('./src/leftover');
 const { createKeys } = require('./src/keys');
 const { createGameView } = require('./src/gameview');
 
@@ -16,6 +17,7 @@ function first() {
     for (const { pid } of app.getAppMetrics()) { try { os.setPriority(pid, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* then as it was */ } }
 }
 
+const since = Date.now() - process.uptime() * 1000 - 500;   // anything of ours older than this is another copy
 const PORTAL = 'https://physiology.presagetech.com/';
 const keys = createKeys();
 const keyFile = () => path.join(app.getPath('userData'), 'presage-key.bin');
@@ -56,6 +58,7 @@ ipcMain.handle('load', () => {
     if (process.platform === 'win32') first();
     return { busy, cores: os.cpus().length, cpu: os.cpus()[0]?.model, ours: Object.fromEntries(app.getAppMetrics().map((m) => [`${m.type}${m.name ? ' ' + m.name : ''} ${m.pid}`, Math.round(m.cpu.percentCPUUsage * 10) / 10])) };
 });
+ipcMain.handle('camera:free', (e) => (fromMain(e) ? endLeftovers(since) : 0));
 ipcMain.handle('keys:real', () => keys.real);
 
 // Keys go out only while something is being played: to the page in our window or, if the player chose so,
@@ -127,7 +130,7 @@ function createWindows() {
         const shut = () => win && win.close();
         ipcMain.once('closed', shut); setTimeout(shut, 2500);
     });
-    win.on('closed', () => { win = null; game?.close(); app.quit(); });
+    win.on('closed', () => { win = null; game?.close(); app.quit(); setTimeout(() => app.exit(), 1500); });   // the camera must be free again, whatever hangs
 
     const area = screen.getPrimaryDisplay().workArea, w = 900, h = 200;
     overlay = new BrowserWindow({
@@ -140,7 +143,12 @@ function createWindows() {
     overlay.loadFile(path.join(__dirname, 'overlay.html'));
 }
 
-app.whenReady().then(() => {
+// One copy at a time: a second one could not have the camera anyway. Starting it again brings the first one forward,
+// or, if that one hung while closing, takes its place.
+const only = app.requestSingleInstanceLock();
+if (!only) endLeftovers(since).then((n) => { if (n !== 'open' && n > 0) app.relaunch(); app.exit(); });
+app.on('second-instance', () => { if (win && win.isVisible()) { if (win.isMinimized()) win.restore(); win.focus(); } });
+if (only) app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => {
         const types = (details && details.mediaTypes) || [];
         done(permission === 'media' && win && wc === win.webContents && types.length === 1 && types[0] === 'video');

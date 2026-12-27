@@ -79,7 +79,7 @@ async function begin(src) {
     src.onface = onface;
     mode = 'waiting'; lastSeen = 0; trace = []; startedAt = performance.now(); warned = false;
     log('start');
-    try { await src.start(); } catch (e) { stop(`The camera could not start: ${e.message}`); }
+    try { await src.start(); } catch (e) { stop(e.name === 'NotReadableError' ? 'Another program is using the camera. Close programs like Camera, Zoom or a browser call, then press the button again.' : `The camera could not start: ${e.message}`); }
 }
 
 async function stop(why = '') {

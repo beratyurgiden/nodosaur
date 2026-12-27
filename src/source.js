@@ -65,7 +65,7 @@ class FaceCamera {
     }
     async start() {
         this.onhint('Setting the camera up.');
-        await this.camera.open(this.onstream);
+        await this.camera.open(this.onstream, () => this.onhint('Another program is using the camera. Close it if you can; I keep trying.'), () => this.closed);
         if (this.closed) return this.camera.close();
         this.onhint('Finding your face. This can take half a minute.');
         await this._session();
