@@ -162,3 +162,14 @@ test('walking goes on while talking and through a short gap, and never both oppo
     const q = new Pad(calWalk(), WALKS); let t = 0;
     for (let i = 0; i < 600; i++) { t += 1 / 30; q.update(t, face({ turn: 0.25 * Math.sin(t * 3), nod: 0.5 + 0.2 * Math.cos(t * 2) })); assert.ok(!(q.held.has('left') && q.held.has('right')) && !(q.held.has('up') && q.held.has('down'))); }
 });
+test('walking: the head on its way back stops it before the middle, and swinging past the middle starts nothing', () => {
+    const p = new Pad(calWalk(), WALKS), ev = []; let t = 0;
+    const go = (secs, f) => { for (let i = 0; i < secs * 30; i++) { t += 1 / 30; for (const e of p.update(t, face(f(i / 30)))) ev.push([e.id, e.down, t]); } };
+    go(1, () => ({})); go(1, () => ({ turn: 0.15 })); const from = t; go(0.4, (s) => ({ turn: 0.15 - 0.5 * s })); go(0.1, () => ({ turn: -0.05 })); go(1, () => ({}));
+    assert.deepEqual(ev.map((e) => `${e[0]}${e[1] ? '+' : '-'}`), ['left+', 'left-']); assert.ok(ev[1][2] - from < 0.15);
+});
+test('walking: small is slow, a clear lean that goes on is the full speed, a correction stays slow', () => {
+    const p = new Pad(calWalk(), WALKS); play(p, [[1, face()], [2, face({ turn: 0.09 })]]); assert.ok(p.pace < 0.4, `${p.pace}`);
+    const q = new Pad(calWalk(), WALKS); play(q, [[1, face()], [2, face({ turn: 0.22 })]]); assert.ok(q.pace >= 0.9, `${q.pace}`);
+    play(q, [[0.5, face()], [1, face({ turn: -0.22 })]]); assert.ok(q.pace < 0.5, `${q.pace}`);
+});

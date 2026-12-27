@@ -562,7 +562,7 @@ function send(events) {
         const b = [...pad.buttons, ...pointer.buttons].find((x) => x.id === e.id);
         if (!b.key) continue;
         // A pointer click is over at once, so that a mouth still open cannot drag anything.
-        if (b.id === 'click') { if (e.down) { desk.press('Click', true); setTimeout(() => desk.press('Click', false), 70); } } else desk.press(b.key, e.down);
+        if (b.id === 'click') { if (e.down) { desk.press('Click', true); setTimeout(() => desk.press('Click', false), 70); } } else if (pad.walk?.includes(b)) desk.walk(b.key, e.down, pad.pace); else desk.press(b.key, e.down);
     }
 }
 
@@ -584,6 +584,7 @@ function play(t, f) {
     const change = events.find((e) => e.down && (e.id === 'point' || e.id === 'back'));
     if (change) { setPointing(change.id === 'point'); return draw(); }
     send(events);
+    if (!pointing && pad.walk && pad.held.size && !events.length) desk.walk('', false, pad.pace);
     if (pointing || game.pointer) {
         // It stands still while the face clicks. Talking only holds the clicks back: a pointer that is stuck for a
         // reason you can't see is worse than one that drifts a little.

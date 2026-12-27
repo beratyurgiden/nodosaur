@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('desk', {
     saveKey: (k) => ipcRenderer.invoke('key:save', k),
     forgetKey: () => ipcRenderer.invoke('key:forget'),
     press: (name, down) => ipcRenderer.send('keys:press', name, down),
+    walk: (name, down, pace) => ipcRenderer.send('keys:walk', name, down, pace),
     point: (vx, vy) => ipcRenderer.send('point', vx, vy),
     pointTo: (x, y, scroll) => ipcRenderer.send('point:to', x, y, scroll),
     letGo: () => ipcRenderer.send('keys:let-go'),

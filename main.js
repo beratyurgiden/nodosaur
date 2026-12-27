@@ -8,6 +8,7 @@ const { endLeftovers } = require('./src/leftover');
 const { others } = require('./src/others');
 const { createKeys } = require('./src/keys');
 const { createGameView } = require('./src/gameview');
+const { Stroll } = require('./src/stroll');
 
 // The camera has to keep running while a game covers our window.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,UseEcoQoSForBackgroundProcess');
@@ -80,6 +81,14 @@ ipcMain.on('keys:press', (e, name, down) => {
     const ok = target().send(name, !!down);
     if (process.env.NODOSAUR_TUNING && down && sent.length < 500) sent.push([name, ok, outside ? keys.front() : 'inside']);
 });
+// Walking games: the same keys, in short steps for a small lean (src/stroll.js).
+const stroll = new Stroll((name, down) => target().send(name, down));
+ipcMain.on('keys:walk', (e, name, down, pace) => {
+    if (!fromMain(e) || !Number.isFinite(pace) || !(playing || !down)) return;
+    stroll.pace = Math.max(0, Math.min(1, pace));
+    if (/^Arrow|^[A-Z]$/.test(name)) stroll.set(name, !!down, Date.now());
+});
+setInterval(() => { if (playing && stroll.want.size) stroll.tick(Date.now()); }, 12);
 // The face is read 30 times a second; the pointer glides between readings, and stops if they stop.
 let speed = { x: 0, y: 0, at: 0 }, rest = { x: 0, y: 0 };
 ipcMain.on('point', (e, x, y) => { if (fromMain(e) && Number.isFinite(x) && Number.isFinite(y)) speed = { x, y, at: Date.now() }; });
@@ -95,7 +104,7 @@ setInterval(() => {
     const dx = Math.trunc(rest.x), dy = Math.trunc(rest.y);
     if (dx || dy) { keys.move(dx, dy); rest.x -= dx; rest.y -= dy; }
 }, 16);
-ipcMain.on('keys:let-go', () => { keys.releaseAll(); game?.releaseAll(); });
+ipcMain.on('keys:let-go', () => { stroll.stop(); keys.releaseAll(); game?.releaseAll(); });
 ipcMain.on('pad', (e, state) => { if (fromMain(e) && overlay) overlay.webContents.send('pad', state); });
 ipcMain.handle('game:load', (e, url, start) => (fromMain(e) ? game.load(url, start) : ''));
 ipcMain.on('game:reload', (e) => { if (fromMain(e)) game.reload(); });

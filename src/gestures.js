@@ -39,7 +39,11 @@ const SAME_S = 0.35;        // chin and brows often go up together: for the same
 const TALK_TAIL_S = 0.9;    // speech has gaps; stay careful through them
 const FACE_LOST_S = 0.4;
 const WALK_LOST_S = 1;      // a walk goes on through a short gap in the readings
-const WALK = { on: 0.42, off: 0.27, side: 0.5, sideOff: 0.33, turn: 0.08 };   // of a full lean; side: share of the larger direction that makes it a diagonal; turn: seconds a new direction has to last
+// Of a full lean. side: share of the larger direction that makes it a diagonal; turn: seconds a new direction has to
+// last; back: this much less than the furthest of the last moment is a head on its way back; again: seconds a new
+// start has to last right after a stop, because a head that comes back swings a little past the middle.
+const WALK = { on: 0.42, off: 0.27, side: 0.6, sideOff: 0.45, turn: 0.08, back: 0.72, again: 0.16, after: 0.6, slow: 0.45, full: 1.15, least: 0.2, early: 0, gain: 1.4, gainNear: 6, near: 1.5 };
+const MID_STILL = 0.07, MID_AFTER_S = 0.6, MID_S = 0.8, MID_MOST = 0.5;   // where a head rests while playing is the middle, not where it rested while learning
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
 /** rest: features while still. tries: { move: [[features...], ...] }. */
@@ -95,6 +99,7 @@ class Pad {
         this.top = {}; this.low = {}; this.fired = {}; this.kept = {};
         this.since = {};
         this.held = new Set();  // buttons down right now
+        this.mid = { x: 0, y: 0 }; this.pace = 1;
         this.presses = 0;
         this.peak = {}; this.recent = {}; this.missed = {};
         this.eased = {};         // movements that now need less than when the face was learned
@@ -222,18 +227,36 @@ class Pad {
     }
 
     /**
-     * Walking: a small lean starts it, nearly back in the middle stops it, and a clear lean both ways is a diagonal.
-     * Nothing ever holds a step back, not talking either: a figure that won't go is worse than one step too many.
+     * Walking: a small lean walks slowly, a clear one at the game's own speed (pace, 0 to 1), and a clear lean both ways
+     * is a diagonal. It stops as soon as the head starts back, not when it arrives: by then the figure is past the spot.
+     * Talking never holds a step back: a figure that won't go is worse than one step too many.
      */
     _walk(t, events) {
-        const l = this.levels, x = (l.right || 0) - (l.left || 0), y = (l.down || 0) - (l.up || 0), far = Math.max(Math.abs(x), Math.abs(y));
-        const going = this.walk.some((b) => this.held.has(b.id));
-        const want = (b, v) => { const was = this.held.has(b.id); return far >= (going ? WALK.off : WALK.on) && v >= far * (was ? WALK.sideOff : WALK.side) && v >= (was ? WALK.off * 0.7 : WALK.off); };
+        const l = this.levels, mid = this.mid, rx = (l.right || 0) - (l.left || 0), ry = (l.down || 0) - (l.up || 0);
+        const x = rx - mid.x, y = ry - mid.y, far = Math.max(Math.abs(x), Math.abs(y)), going = this.walk.some((b) => this.held.has(b.id));
+        const dt = this.walked == null ? 0 : Math.min(0.1, t - this.walked); this.walked = t;
+        // Only a head that stands still while nobody walks shows where it rests.
+        if (going || !this.still || Math.hypot(rx - this.still.x, ry - this.still.y) > MID_STILL) this.still = { x: rx, y: ry, t };
+        else if (t - this.still.t > MID_AFTER_S) for (const [k, v] of [['x', rx], ['y', ry]]) mid[k] = Math.max(-MID_MOST, Math.min(MID_MOST, mid[k] + (v - mid[k]) * (1 - Math.exp(-dt / MID_S))));
+        this.furthest = going ? Math.max(far, (this.furthest || 0) - dt * 0.5) : far;
+        const back = going && far < this.furthest * WALK.back;
+        const want = (b, v) => { const was = this.held.has(b.id); return !back && far >= (going ? WALK.off : WALK.on) && v >= far * (was ? WALK.sideOff : WALK.side) && v >= (was ? WALK.off * 0.7 : WALK.off); };
         const now = this.walk.map((b) => [b, want(b, { left: -x, right: x, up: -y, down: y }[b.move])]);
-        // On the way round a head brushes past directions nobody meant. Starting and stopping never wait.
-        const next = now.filter((n) => n[1]).map((n) => n[0].id).join(), turning = going && next && now.some(([b, down]) => down !== this.held.has(b.id));
+        const next = now.filter((n) => n[1]).map((n) => n[0].id).join();
+        if (going && !next) { this.stopped = t; this.lowest = far; }
+        if (!going && next) {
+            // Stopped on the way back: the same lean, still there, is not a new one.
+            this.lowest = Math.min(this.lowest ?? 0, far);
+            if (t - (this.stopped ?? -9) < WALK.after) { if (far < this.lowest + 0.12) return; this.begun ??= t; if (t - this.begun < WALK.again) return; }
+        } else this.begun = null;
+        // On the way round a head brushes past directions nobody meant. A stop never waits.
+        const turning = going && next && now.some(([b, down]) => down !== this.held.has(b.id));
         if (!turning) this.turnTo = null;
         else if (this.turnTo?.next !== next) { this.turnTo = { next, t }; return; } else if (t - this.turnTo.t < WALK.turn) return;
+        // The last bit to a spot is made of short walks, so every walk begins slowly and only one that goes on gets fast.
+        if (!going || (turning && this.walk.every((b) => !this.held.has(b.id) || !next.includes(b.id)))) { this.near = t - (this.stopped ?? -9) < WALK.near || going; this.setOff = t; }
+        const lean = Math.max(0, Math.min(1, (far - WALK.slow) / (WALK.full - WALK.slow))), on = Math.min(1, WALK.early + (t - this.setOff) / (this.near ? WALK.gainNear : WALK.gain));
+        this.pace = WALK.least + (1 - WALK.least) * Math.min(lean, on);
         for (const [b, down] of now) if (!down) this._set(b, false, events);
         for (const [b, down] of now) if (down) { if (!this.held.has(b.id)) this.presses++; this._set(b, true, events); }
     }
