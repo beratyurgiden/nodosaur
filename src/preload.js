@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('desk', {
     point: (vx, vy) => ipcRenderer.send('point', vx, vy),
     pointTo: (x, y, scroll) => ipcRenderer.send('point:to', x, y, scroll),
     letGo: () => ipcRenderer.send('keys:let-go'),
-    loadGame: (url) => ipcRenderer.invoke('game:load', url),
+    loadGame: (url, start) => ipcRenderer.invoke('game:load', url, start),
     reloadGame: () => ipcRenderer.send('game:reload'),
     gameBounds: (b) => ipcRenderer.send('game:bounds', b),
     pointing: (on) => ipcRenderer.send('game:point', on),

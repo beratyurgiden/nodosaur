@@ -10,7 +10,7 @@
 
 const GAMES = [
     {
-        id: 'crossy', art: '🐔', name: 'Crossy Road', url: 'https://poki.com/en/g/crossy-road', main: true, straight: true, keysNeeded: 'head and eyebrows',   // straight: its first screen starts with a hop, no click needed
+        id: 'crossy', art: '🐔', start: { x: 0.42, y: 0.73 }, name: 'Crossy Road', url: 'https://poki.com/en/g/crossy-road', main: true, straight: true, keysNeeded: 'head and eyebrows',   // straight: its first screen starts with a hop, no click needed
         buttons: [
             { id: 'A', label: 'Hop', key: 'ArrowUp', move: 'brows', mode: 'tap' },
             { id: 'U', label: 'Hop', key: 'ArrowUp', move: 'up', mode: 'tap' },   // either one, or both at once

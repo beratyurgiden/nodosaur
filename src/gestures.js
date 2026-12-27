@@ -125,7 +125,8 @@ class Pad {
         }
         // The SDK also says "talking" for a mouth that opened once, for a second and a half after it closed,
         // and for a head that turns with the mouth shut. Only lips that keep moving count as speech here.
-        if (!this.saying) this.echoUntil = -Infinity;
+        // It can also begin only after the mouth has closed, so its silence counts from a second later.
+        if (!this.saying) { if (t > this.echoUntil - ECHO_S + 1) this.echoUntil = -Infinity; }
         else if (!(t < this.echoUntil) && this._lipsMove()) this.talkUntil = t + TALK_TAIL_S;
     }
 

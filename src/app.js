@@ -333,7 +333,7 @@ function pickGame(id) {
 async function loadGame(force = false) {
     if (outside || !game.url || (!force && loaded === game.url)) return;
     loaded = game.url; page.note = '';
-    if (!await desk.loadGame(game.url)) page.note = 'That is not a link I can open.';
+    if (!await desk.loadGame(game.url, game.start)) page.note = 'That is not a link I can open.';
 }
 
 /** Where looking away from the game brings you. */
@@ -488,7 +488,7 @@ function aiming(t, f) {
     const spot = TARGETS[A.at], W = field.clientWidth, H = field.clientHeight;
     const next = (hz) => { beep(hz, 90); A.at++; if (A.at > TARGETS.length) { aimed = true; aim = null; A.then(); } else showAim(); };
     if (spot) {
-        const hold = hands.step(t, A.pad.levels) || t < A.pad.talkUntil;
+        const hold = hands.step(t, A.pad.levels);
         if (feel.steer === 'lean') {
             const v = glide.step(t, lean(A.pad), hold);
             A.x = Math.max(0, Math.min(1, A.x + (v.x * dt) / W)); A.y = Math.max(0, Math.min(1, A.y + (v.y * dt) / H));
@@ -533,7 +533,7 @@ function showMode() {
     const p = pointing || game.pointer;
     $('play').classList.toggle('pointing', !!p);
     $('mode').querySelector('b').textContent = p ? 'Pointer' : 'Playing';
-    $('mode').querySelector('span').textContent = game.pointer ? 'Your head moves it.' : game.clicks ? 'Your head moves it, your eyebrows click.' : pointing ? 'Eyebrows click. Open your mouth to play on.' : calls(game) ? 'Lost, or in a menu? Open your mouth for the pointer.' : 'Look away for the menu.';
+    $('mode').querySelector('span').textContent = game.pointer ? 'Your head moves it.' : game.clicks ? 'Your head moves it, your eyebrows click.' : pointing ? 'Close your mouth, lean your head to move it, eyebrows click. Mouth again: play on.' : calls(game) ? 'Lost, or in a menu? Open your mouth for the pointer.' : 'Look away for the menu.';
     shapeNow = '';
 }
 function sizeView() { const r = $('view').getBoundingClientRect(); if (r.width) desk.gameBounds({ x: r.x, y: r.y, width: r.width, height: r.height }); }
@@ -570,8 +570,9 @@ function play(t, f) {
     if (change) { setPointing(change.id === 'point'); return draw(); }
     send(events);
     if (pointing || game.pointer) {
-        // The pointer waits while you talk, and stands still while the face clicks.
-        const hold = hands.step(t, mine.levels) || t < mine.talkUntil || t < mine.laughUntil;
+        // It stands still while the face clicks. Talking only holds the clicks back: a pointer that is stuck for a
+        // reason you can't see is worse than one that drifts a little.
+        const hold = hands.step(t, mine.levels);
         if (outside || feel.steer === 'lean') { const v = glide.step(t, lean(mine), hold); desk.point(v.x, v.y); }
         else if (placed) {
             const box = $('view').getBoundingClientRect(), room = { left: box.left + 1, top: 1, right: box.right - 2, bottom: box.bottom - 2, width: box.width };
@@ -618,7 +619,7 @@ desk.onGame((m) => {
 $('go').addEventListener('submit', async (e) => {
     e.preventDefault();
     const was = store.get(game.id), text = $('url').value.trim();
-    const url = text ? await desk.loadGame(text) : '';
+    const url = text ? await desk.loadGame(text, game.start) : '';
     if (text && !url) { page.note = 'That is not a link I can open.'; return; }
     store.set(game.id, { ...was, url }); game = fresh(game.id); page.note = '';
     if (!text) await loadGame(true);

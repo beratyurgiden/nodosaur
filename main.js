@@ -84,7 +84,7 @@ setInterval(() => {
 }, 8);
 ipcMain.on('keys:let-go', () => { keys.releaseAll(); game?.releaseAll(); });
 ipcMain.on('pad', (e, state) => { if (fromMain(e) && overlay) overlay.webContents.send('pad', state); });
-ipcMain.handle('game:load', (e, url) => (fromMain(e) ? game.load(url) : ''));
+ipcMain.handle('game:load', (e, url, start) => (fromMain(e) ? game.load(url, start) : ''));
 ipcMain.on('game:reload', (e) => { if (fromMain(e)) game.reload(); });
 ipcMain.on('game:point', (e, on) => { if (fromMain(e)) game.point(!!on); });
 ipcMain.on('game:bounds', (e, b) => {

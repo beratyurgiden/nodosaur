@@ -48,7 +48,8 @@ function createGameView(win, cursorFile, tell) {
 
     // The pointer lives in the whole window, so that it reaches our own buttons above the game too.
     let box = { x: 0, y: 0, width: 0, height: 0 }, at = { x: 0, y: 0 }, home = null, pointing = false, shown = false, edge = 0;
-    const middle = { x: 0.5, y: 0.5 }, inGame = () => at.y >= box.y;
+    let middle = { x: 0.5, y: 0.5 };   // where the pointer first appears: some games have "play" in a known place
+    const inGame = () => at.y >= box.y;
     const down = new Set(), counts = { keys: 0, clicks: 0, failed: 0 };
     async function input(what, args) {
         try {
@@ -63,7 +64,7 @@ function createGameView(win, cursorFile, tell) {
 
     return {
         wc, counts,
-        load(text) { const url = address(text); if (url) { this.forget(); if (pointing) look(); wc.loadURL(url).catch(() => {}); } return url; },
+        load(text, start) { const url = address(text); if (url) { this.forget(); middle = start && start.x > 0 && start.x < 1 && start.y > 0 && start.y < 1 ? { x: start.x, y: start.y } : { x: 0.5, y: 0.5 }; if (pointing) look(); wc.loadURL(url).catch(() => {}); } return url; },
         reload() { wc.reload(); },
         show(on) { shown = on; if (!on) this.releaseAll(); look(); if (on) wc.focus(); },
         bounds(b) { const first = !box.width; box = b; view.setBounds(b); if (first) { this.goHome(); if (pointing) tell({ kind: 'pointer', x: at.x, y: at.y }); } at = { x: Math.min(at.x, b.x + b.width - 2), y: Math.min(at.y, b.y + b.height - 2) }; if (pointing) place(); },
@@ -87,7 +88,7 @@ function createGameView(win, cursorFile, tell) {
             edge = y !== at.y ? edge + dt : 0;
             place();
             if (inGame()) { mouse('mouseMoved', { button: down.has('Click') ? 'left' : 'none', buttons: down.has('Click') ? 1 : 0 }); if (!was) ours('mouseLeave'); } else ours('mouseMove');
-            if (edge > 0.35) input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x - box.x, y: Math.max(1, at.y - box.y), button: 'none', deltaX: 0, deltaY: (y - at.y) * 1.2 });
+            if (edge > 0.8) input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x - box.x, y: Math.max(1, at.y - box.y), button: 'none', deltaX: 0, deltaY: (y - at.y) * 1.2 });
         },
         send(name, press) {
             if (press === down.has(name)) return true;
