@@ -1,4 +1,6 @@
-![Nodosaur: my face is the gamepad](pictures/cover.png)
+[![Nodosaur: my face is the gamepad](pictures/cover.png)](https://www.youtube.com/watch?v=-39IZLVhRfU)
+
+[Watch it being played](https://www.youtube.com/watch?v=-39IZLVhRfU) (two minutes)
 
 # Nodosaur
 
